@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="VaultTech.Business/VaultTech.Business.csproj" />
+  <Project Path="VaultTech.DataAccess/VaultTech.DataAccess.csproj" />
+  <Project Path="VaultTech.Entities/VaultTech.Entities.csproj" />
+  <Project Path="VaultTech.Tests/VaultTech.Tests.csproj" />
+  <Project Path="VaultTech.Web/VaultTech.Web.csproj" />
+</Solution>
