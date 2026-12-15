@@ -481,4 +481,5 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 vault.db
+vault.db-*
 vault-storage/
