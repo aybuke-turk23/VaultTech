@@ -1,3 +1,7 @@
+using Microsoft.EntityFrameworkCore;
+using VaultTech.DataAccess;
+using VaultTech.DataAccess.Abstractions;
+using VaultTech.DataAccess.Repositories;
 using VaultTech.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -5,6 +9,10 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+builder.Services.AddDbContext<VaultTechDbContext>(o =>
+    o.UseSqlite(builder.Configuration.GetConnectionString("Default")));
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 var app = builder.Build();
 
