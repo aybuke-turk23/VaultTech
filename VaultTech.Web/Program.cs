@@ -19,8 +19,14 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 builder.Services.AddScoped<IUserFactory, UserFactory>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddSingleton<IEncryptionStrategy, AesEncryptionStrategy>();
+builder.Services.AddSingleton<IKeyProtector>(_ =>
+    new MasterKeyProtector(builder.Configuration["Encryption:MasterKey"]));
 
 var app = builder.Build();
+
+// Ana anahtar yoksa ya da geçersizse uygulama ilk dosya işleminde değil, açılışta dursun.
+app.Services.GetRequiredService<IKeyProtector>();
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
