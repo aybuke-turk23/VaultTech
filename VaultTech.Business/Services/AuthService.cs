@@ -33,6 +33,17 @@ public class AuthService : IAuthService
 
         var user = await _userFactory.CreateAsync(name, password, roleName);
         await _unitOfWork.Users.AddAsync(user);
+
+        // Her kullanıcının bir kök klasörü olur; yoksa ilk dosya yüklenemez.
+        // Kullanıcıyla aynı SaveChanges içinde eklenir: ya ikisi birden kaydedilir ya hiçbiri.
+        await _unitOfWork.Folders.AddAsync(new Folder
+        {
+            Name = FolderNames.Root,
+            ParentId = null,
+            Owner = user,
+            CreatedAt = DateTime.UtcNow
+        });
+
         await _unitOfWork.SaveChangesAsync();
         return user;
     }
