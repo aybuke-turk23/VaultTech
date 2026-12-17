@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using VaultTech.Business;
+using VaultTech.Business.Events;
 using VaultTech.Business.Factories;
 using VaultTech.Business.Security;
 using VaultTech.Business.Services;
@@ -32,7 +33,15 @@ public class AuthServiceTests : IDisposable
         _context.Database.EnsureCreated(); // Seed'li rolleri de oluşturur.
 
         var unitOfWork = new UnitOfWork(_context);
-        _auth = new AuthService(unitOfWork, new UserFactory(unitOfWork, _hasher), _hasher);
+
+        // Uygulamadaki gibi gerçek gözlemciler: kayıt AuditLogObserver'dan, uyarı SecurityAlertObserver'dan gelir.
+        var events = new EventPublisher(new IVaultEventObserver[]
+        {
+            new AuditLogObserver(unitOfWork),
+            new SecurityAlertObserver(new FailedAttemptTracker(TimeProvider.System), unitOfWork)
+        });
+
+        _auth = new AuthService(unitOfWork, new UserFactory(unitOfWork, _hasher), _hasher, events);
     }
 
     public void Dispose()
@@ -120,7 +129,7 @@ public class AuthServiceTests : IDisposable
         Assert.NotNull(user);
         Assert.Equal(registered.Id, user.Id);
 
-        var log = await _context.AuditLogs.SingleAsync();
+        var log = await _context.AuditLogs.SingleAsync(l => l.Action == VaultEventActions.Login);
         Assert.Equal("Login", log.Action);
         Assert.True(log.Success);
         Assert.Equal(registered.Id, log.UserId);
@@ -148,7 +157,7 @@ public class AuthServiceTests : IDisposable
 
         Assert.Null(user);
 
-        var log = await _context.AuditLogs.SingleAsync();
+        var log = await _context.AuditLogs.SingleAsync(l => l.Action == VaultEventActions.Login);
         Assert.Equal("Login", log.Action);
         Assert.False(log.Success);
         Assert.Equal(registered.Id, log.UserId);
@@ -161,10 +170,54 @@ public class AuthServiceTests : IDisposable
 
         Assert.Null(user);
 
-        var log = await _context.AuditLogs.SingleAsync();
+        var log = await _context.AuditLogs.SingleAsync(l => l.Action == VaultEventActions.Login);
         Assert.Equal("Login", log.Action);
         Assert.False(log.Success);
         Assert.Null(log.UserId);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_BasariliKayit_RegisterOlayiYazar()
+    {
+        var user = await _auth.RegisterAsync("ayse", "Parola-1");
+
+        var log = await _context.AuditLogs.SingleAsync();
+        Assert.Equal(VaultEventActions.Register, log.Action);
+        Assert.True(log.Success);
+        Assert.Equal(user.Id, log.UserId);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_BasarisizKayit_OlayYazmaz()
+    {
+        await _auth.RegisterAsync("ayse", "Parola-1");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _auth.RegisterAsync("ayse", "Baska-Parola"));
+
+        Assert.Equal(1, await _context.AuditLogs.CountAsync());
+    }
+
+    [Fact]
+    public async Task LoginAsync_UcYanlisParola_GuvenlikUyarisiUretir()
+    {
+        var user = await _auth.RegisterAsync("ayse", "Parola-1");
+
+        for (var i = 0; i < 3; i++)
+            Assert.Null(await _auth.LoginAsync("ayse", "yanlis"));
+
+        var alert = await _context.AuditLogs.SingleAsync(l => l.Action == VaultEventActions.SecurityAlert);
+        Assert.Equal(user.Id, alert.UserId);
+        Assert.False(alert.Success);
+    }
+
+    [Fact]
+    public async Task LoginAsync_IkiYanlisParola_UyariUretmez()
+    {
+        await _auth.RegisterAsync("ayse", "Parola-1");
+
+        await _auth.LoginAsync("ayse", "yanlis");
+        await _auth.LoginAsync("ayse", "yanlis");
+
+        Assert.Equal(0, await _context.AuditLogs.CountAsync(l => l.Action == VaultEventActions.SecurityAlert));
     }
 
     [Fact]
@@ -177,6 +230,6 @@ public class AuthServiceTests : IDisposable
 
         Assert.Null(wrongPassword);
         Assert.Null(unknownUser);
-        Assert.Equal(2, await _context.AuditLogs.CountAsync(l => !l.Success));
+        Assert.Equal(2, await _context.AuditLogs.CountAsync(l => l.Action == VaultEventActions.Login && !l.Success));
     }
 }
