@@ -1,0 +1,117 @@
+@page "/kullanicilar"
+@attribute [Authorize(Roles = RoleNames.Admin)]
+@rendermode InteractiveServer
+@using VaultTech.Business.Services
+@inject IUserAdminService UserAdmin
+@inject ISessionService Session
+
+<PageTitle>Kullanıcılar</PageTitle>
+
+<h1>Kullanıcılar</h1>
+<p class="text-muted">Kullanıcıların rolünü buradan değiştirebilirsin. Kendi rolünü değiştiremezsin; böylece sistemde her zaman en az bir Admin kalır.</p>
+
+@if (_message is not null)
+{
+    <div class="alert @(_messageIsError ? "alert-danger" : "alert-success")" role="alert">@_message</div>
+}
+
+@if (_users is null)
+{
+    <p>Yükleniyor...</p>
+}
+else
+{
+    <table class="table align-middle">
+        <thead>
+            <tr>
+                <th>Kullanıcı adı</th>
+                <th>Kayıt tarihi</th>
+                <th>Rol</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var user in _users)
+            {
+                var isSelf = user.Id == _currentUserId;
+                <tr>
+                    <td>@user.UserName @if (isSelf) { <span class="badge bg-info text-dark ms-1">sen</span> }</td>
+                    <td>@user.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                    <td>
+                        <select class="form-select form-select-sm" style="max-width: 10rem;"
+                                disabled="@isSelf"
+                                value="@SelectedRole(user)"
+                                @onchange="e => _selected[user.Id] = e.Value?.ToString() ?? user.RoleName">
+                            @foreach (var role in Roles)
+                            {
+                                <option value="@role">@role</option>
+                            }
+                        </select>
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-primary"
+                                disabled="@(isSelf || _busy || SelectedRole(user) == user.RoleName)"
+                                @onclick="() => ChangeRoleAsync(user)">
+                            Kaydet
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private static readonly string[] Roles = { RoleNames.Viewer, RoleNames.Editor, RoleNames.Admin };
+
+    private IReadOnlyList<UserSummary>? _users;
+    private readonly Dictionary<int, string> _selected = new();
+    private int _currentUserId;
+    private bool _busy;
+    private string? _message;
+    private bool _messageIsError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // userId her zaman oturumdan gelir; sayfa [Authorize] ile korunsa da servis ayrıca kontrol eder.
+        var userId = await Session.GetCurrentUserIdAsync();
+        if (userId is null)
+            return;
+
+        _currentUserId = userId.Value;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _users = await UserAdmin.GetUsersAsync(_currentUserId);
+        _selected.Clear();
+    }
+
+    private string SelectedRole(UserSummary user) =>
+        _selected.TryGetValue(user.Id, out var role) ? role : user.RoleName;
+
+    private async Task ChangeRoleAsync(UserSummary user)
+    {
+        _busy = true;
+        var newRole = SelectedRole(user);
+        try
+        {
+            var result = await UserAdmin.ChangeRoleAsync(_currentUserId, user.Id, newRole);
+            (_message, _messageIsError) = result switch
+            {
+                RoleChangeResult.Changed => ($"{user.UserName} artık {newRole}.", false),
+                RoleChangeResult.Unchanged => ($"{user.UserName} zaten {newRole}.", false),
+                RoleChangeResult.CannotChangeOwnRole => ("Kendi rolünü değiştiremezsin.", true),
+                RoleChangeResult.NotAuthorized => ("Bu işlem için Admin olmalısın.", true),
+                RoleChangeResult.UserNotFound => ("Kullanıcı bulunamadı.", true),
+                _ => ("Rol bulunamadı.", true)
+            };
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}
