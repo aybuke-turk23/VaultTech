@@ -14,7 +14,14 @@
             </NavLink>
         </div>
 
-        @* Dosya sayfaları (klasör ağacı, yükle, indir) buraya eklenecek. *@
+        @* Dosya sayfası (klasör ağacı, yükle, indir, sil): Emine'nin /dosyalar sayfası. *@
+        <AuthorizeView>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="dosyalar">
+                    <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Dosyalarım
+                </NavLink>
+            </div>
+        </AuthorizeView>
 
         <AuthorizeView Roles="@RoleNames.Admin">
             <div class="nav-item px-3 mt-3">
