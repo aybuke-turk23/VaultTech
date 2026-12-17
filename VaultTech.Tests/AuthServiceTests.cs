@@ -95,6 +95,19 @@ public class AuthServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task LoginAsync_RolYuklenmemisOlsaBile_RoluDoldurur()
+    {
+        await _auth.RegisterAsync("editor1", "Parola-1", RoleNames.Editor);
+        _context.ChangeTracker.Clear(); // Yeni bir istek gibi: kullanıcı ve rol bellekte değil.
+
+        var user = await _auth.LoginAsync("editor1", "Parola-1");
+
+        Assert.NotNull(user);
+        Assert.NotNull(user.Role);
+        Assert.Equal(RoleNames.Editor, user.Role.Name);
+    }
+
+    [Fact]
     public async Task LoginAsync_YanlisParola_NullDondururVeBasarisizLogYazar()
     {
         var registered = await _auth.RegisterAsync("ayse", "Parola-1");
