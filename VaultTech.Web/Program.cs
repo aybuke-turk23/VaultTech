@@ -34,6 +34,7 @@ builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 builder.Services.AddScoped<IUserFactory, UserFactory>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<AdminSeeder>();
+builder.Services.AddScoped<IUserAdminService, UserAdminService>();
 
 // Oturum: giriş cookie'si. Sayfa yenilense de oturum düşmez.
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -41,13 +42,18 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     {
         o.LoginPath = "/giris";
         o.LogoutPath = "/cikis";
-        o.AccessDeniedPath = "/giris";
+        o.AccessDeniedPath = "/erisim-engellendi";
         o.ExpireTimeSpan = TimeSpan.FromHours(8);
         o.SlidingExpiration = true;
         o.Cookie.Name = "VaultTech.Auth";
         o.Cookie.HttpOnly = true;
         o.Cookie.SameSite = SameSiteMode.Lax;
-        o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        // Geliştirmede "http" profiliyle de giriş yapılabilsin; diğer ortamlarda cookie yalnızca HTTPS ile gider.
+        o.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
+        // Her istekte: silinen kullanıcının oturumunu kapat, değişen rolü cookie'ye yansıt.
+        o.Events.OnValidatePrincipal = UserPrincipalValidator.ValidateAsync;
     });
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
