@@ -7,7 +7,10 @@ namespace VaultTech.Tests;
 
 public class PermissionServiceTests
 {
-    private const int AdminId = 1, OwnerId = 2, OtherId = 3, FileId = 10;
+    // Kullanıcılar
+    private const int AdminId = 1, OwnerId = 2, OtherId = 3;
+    // Klasör ağacı: Kök(100) > Alt(101) > Dosya(10)
+    private const int RootFolderId = 100, SubFolderId = 101, FileId = 10;
 
     private readonly FakeUnitOfWork _uow = new();
     private readonly PermissionService _service;
@@ -19,7 +22,9 @@ public class PermissionServiceTests
         _uow.UserRepo.Items.Add(new User { Id = AdminId, UserName = "admin", RoleId = 1 });
         _uow.UserRepo.Items.Add(new User { Id = OwnerId, UserName = "sahip", RoleId = 2 });
         _uow.UserRepo.Items.Add(new User { Id = OtherId, UserName = "diger", RoleId = 2 });
-        _uow.FileRepo.Items.Add(new VaultFile { Id = FileId, FileName = "rapor.pdf", OwnerId = OwnerId });
+        _uow.FolderRepo.Items.Add(new Folder { Id = RootFolderId, Name = "Kök", OwnerId = OwnerId });
+        _uow.FolderRepo.Items.Add(new Folder { Id = SubFolderId, Name = "Alt", ParentId = RootFolderId, OwnerId = OwnerId });
+        _uow.FileRepo.Items.Add(new VaultFile { Id = FileId, FileName = "rapor.pdf", FolderId = SubFolderId, OwnerId = OwnerId });
         _service = new PermissionService(_uow);
     }
 
@@ -27,12 +32,14 @@ public class PermissionServiceTests
     public async Task IzinsizKullanici_Reddedilir()
     {
         Assert.False(await _service.CanAccessFileAsync(OtherId, FileId, FileAction.Read));
+        Assert.False(await _service.CanAccessFolderAsync(OtherId, RootFolderId, FileAction.Read));
     }
 
     [Fact]
     public async Task Admin_HerZamanGecer()
     {
         Assert.True(await _service.CanAccessFileAsync(AdminId, FileId, FileAction.All));
+        Assert.True(await _service.CanAccessFolderAsync(AdminId, RootFolderId, FileAction.All));
     }
 
     [Fact]
@@ -70,5 +77,51 @@ public class PermissionServiceTests
     public async Task OlmayanDosya_Reddedilir()
     {
         Assert.False(await _service.CanAccessFileAsync(OtherId, 999, FileAction.Read));
+    }
+
+    // --- Klasör mirası ---
+
+    [Fact]
+    public async Task KokKlasoreVerilenIzin_AltKlasoreVeDosyayaGecer()
+    {
+        await _service.GrantFolderAccessAsync(OwnerId, RootFolderId, OtherId, FileAction.Read);
+
+        Assert.True(await _service.CanAccessFolderAsync(OtherId, SubFolderId, FileAction.Read));
+        Assert.True(await _service.CanAccessFileAsync(OtherId, FileId, FileAction.Read));
+        Assert.False(await _service.CanAccessFileAsync(OtherId, FileId, FileAction.Write));
+    }
+
+    [Fact]
+    public async Task AltKlasoreVerilenIzin_UsteGecmez()
+    {
+        await _service.GrantFolderAccessAsync(OwnerId, SubFolderId, OtherId, FileAction.Read);
+
+        Assert.False(await _service.CanAccessFolderAsync(OtherId, RootFolderId, FileAction.Read));
+    }
+
+    [Fact]
+    public async Task KlasorVeDosyaIzinleri_Birlesir()
+    {
+        await _service.GrantFolderAccessAsync(OwnerId, RootFolderId, OtherId, FileAction.Read);
+        await _service.GrantFileAccessAsync(OwnerId, FileId, OtherId, FileAction.Write);
+
+        Assert.True(await _service.CanAccessFileAsync(OtherId, FileId, FileAction.Read | FileAction.Write));
+    }
+
+    [Fact]
+    public async Task KlasorSahibi_IcindekiBaskasininDosyasinaErisir()
+    {
+        _uow.FileRepo.Items.Add(new VaultFile { Id = 11, FileName = "misafir.txt", FolderId = SubFolderId, OwnerId = OtherId });
+
+        Assert.True(await _service.CanAccessFileAsync(OwnerId, 11, FileAction.All));
+    }
+
+    [Fact]
+    public async Task KlasorIzniGeriAlininca_DosyayaErisimBiter()
+    {
+        await _service.GrantFolderAccessAsync(OwnerId, RootFolderId, OtherId, FileAction.Read);
+        await _service.RevokeFolderAccessAsync(OwnerId, RootFolderId, OtherId);
+
+        Assert.False(await _service.CanAccessFileAsync(OtherId, FileId, FileAction.Read));
     }
 }

@@ -4,12 +4,12 @@ using VaultTech.Entities;
 namespace VaultTech.Business.Permissions;
 
 /// <summary>
-/// Kurallar:
+/// Kurallar (grupça kararlaştırıldı):
 /// 1. Admin her şeyi yapar.
-/// 2. Dosyanın sahibi kendi dosyasında her şeyi yapar.
-/// 3. Diğerleri için Permission tablosuna bakılır.
-/// Not: Klasör izinlerinin içindeki dosyalara geçip geçmeyeceği (miras) grupça karar verilecek;
-/// şimdilik yalnızca dosyaya doğrudan verilen izinler sayılıyor.
+/// 2. Bir dosyanın ya da klasörün sahibi onun üzerinde her şeyi yapar; sahip için izin satırı açılmaz.
+/// 3. Klasöre verilen izin (ve klasörün sahipliği), içindeki tüm alt klasörlere ve dosyalara geçer.
+/// 4. Diğer durumlarda Permission tablosuna bakılır. Bir kullanıcının izinleri, dosyanın kendisine
+///    ve üstündeki tüm klasörlere verilen izinlerin birleşimidir.
 /// </summary>
 public class PermissionService : IPermissionService
 {
@@ -28,35 +28,120 @@ public class PermissionService : IPermissionService
         var user = await _unitOfWork.Users.GetByIdAsync(userId);
         if (user is null)
             return false;
-
         if (await IsAdminAsync(user))
             return true;
 
         var file = await _unitOfWork.VaultFiles.GetByIdAsync(fileId);
         if (file is null)
             return false;
-
         if (file.OwnerId == userId)
             return true;
 
-        var granted = await GetGrantedActionsAsync(userId, fileId);
+        var granted = ToActions(await _unitOfWork.Permissions.FindAsync(
+            p => p.UserId == userId && p.VaultFileId == fileId));
+
+        granted |= await GetFolderChainActionsAsync(userId, file.FolderId);
+        return (granted & action) == action;
+    }
+
+    public async Task<bool> CanAccessFolderAsync(int userId, int folderId, FileAction action)
+    {
+        if (action == FileAction.None)
+            return true;
+
+        var user = await _unitOfWork.Users.GetByIdAsync(userId);
+        if (user is null)
+            return false;
+        if (await IsAdminAsync(user))
+            return true;
+
+        if (await _unitOfWork.Folders.GetByIdAsync(folderId) is null)
+            return false;
+
+        var granted = await GetFolderChainActionsAsync(userId, folderId);
         return (granted & action) == action;
     }
 
     public async Task GrantFileAccessAsync(int granterId, int fileId, int targetUserId, FileAction actions)
     {
+        if (!await CanAccessFileAsync(granterId, fileId, FileAction.Share))
+            throw new UnauthorizedAccessException("Bu dosyanın izinlerini değiştirme yetkiniz yok.");
+
+        var existing = (await _unitOfWork.Permissions.FindAsync(
+            p => p.UserId == targetUserId && p.VaultFileId == fileId)).FirstOrDefault();
+
+        await SavePermissionAsync(existing, actions, targetUserId, fileId: fileId, folderId: null);
+    }
+
+    public async Task RevokeFileAccessAsync(int granterId, int fileId, int targetUserId)
+    {
+        if (!await CanAccessFileAsync(granterId, fileId, FileAction.Share))
+            throw new UnauthorizedAccessException("Bu dosyanın izinlerini değiştirme yetkiniz yok.");
+
+        await RemoveAsync(await _unitOfWork.Permissions.FindAsync(
+            p => p.UserId == targetUserId && p.VaultFileId == fileId));
+    }
+
+    public async Task GrantFolderAccessAsync(int granterId, int folderId, int targetUserId, FileAction actions)
+    {
+        if (!await CanAccessFolderAsync(granterId, folderId, FileAction.Share))
+            throw new UnauthorizedAccessException("Bu klasörün izinlerini değiştirme yetkiniz yok.");
+
+        var existing = (await _unitOfWork.Permissions.FindAsync(
+            p => p.UserId == targetUserId && p.FolderId == folderId)).FirstOrDefault();
+
+        await SavePermissionAsync(existing, actions, targetUserId, fileId: null, folderId: folderId);
+    }
+
+    public async Task RevokeFolderAccessAsync(int granterId, int folderId, int targetUserId)
+    {
+        if (!await CanAccessFolderAsync(granterId, folderId, FileAction.Share))
+            throw new UnauthorizedAccessException("Bu klasörün izinlerini değiştirme yetkiniz yok.");
+
+        await RemoveAsync(await _unitOfWork.Permissions.FindAsync(
+            p => p.UserId == targetUserId && p.FolderId == folderId));
+    }
+
+    /// <summary>
+    /// Klasörden başlayıp köke kadar yukarı çıkar ve yol üzerindeki izinleri birleştirir.
+    /// Yoldaki klasörlerden birinin sahibiyse tüm yetkileri döner.
+    /// </summary>
+    private async Task<FileAction> GetFolderChainActionsAsync(int userId, int startFolderId)
+    {
+        var granted = FileAction.None;
+        var visited = new HashSet<int>();
+        int? currentId = startFolderId;
+
+        while (currentId is int id && visited.Add(id)) // visited: hatalı veride sonsuz döngüyü önler
+        {
+            var folder = await _unitOfWork.Folders.GetByIdAsync(id);
+            if (folder is null)
+                break;
+            if (folder.OwnerId == userId)
+                return FileAction.All;
+
+            granted |= ToActions(await _unitOfWork.Permissions.FindAsync(
+                p => p.UserId == userId && p.FolderId == id));
+
+            if (granted == FileAction.All)
+                break;
+            currentId = folder.ParentId;
+        }
+
+        return granted;
+    }
+
+    private async Task SavePermissionAsync(Permission? existing, FileAction actions, int targetUserId,
+        int? fileId, int? folderId)
+    {
         if (actions == FileAction.None)
             throw new ArgumentException("En az bir işlem seçilmeli.", nameof(actions));
-
-        await EnsureCanShareAsync(granterId, fileId);
-
         if (await _unitOfWork.Users.GetByIdAsync(targetUserId) is null)
             throw new InvalidOperationException("İzin verilecek kullanıcı bulunamadı.");
 
-        var existing = await FindFilePermissionAsync(targetUserId, fileId);
         if (existing is null)
         {
-            var permission = new Permission { UserId = targetUserId, VaultFileId = fileId };
+            var permission = new Permission { UserId = targetUserId, VaultFileId = fileId, FolderId = folderId };
             Apply(permission, actions);
             await _unitOfWork.Permissions.AddAsync(permission);
         }
@@ -71,22 +156,13 @@ public class PermissionService : IPermissionService
         await _unitOfWork.SaveChangesAsync();
     }
 
-    public async Task RevokeFileAccessAsync(int granterId, int fileId, int targetUserId)
+    private async Task RemoveAsync(IReadOnlyList<Permission> permissions)
     {
-        await EnsureCanShareAsync(granterId, fileId);
-
-        var existing = await FindFilePermissionAsync(targetUserId, fileId);
-        if (existing is null)
+        if (permissions.Count == 0)
             return;
-
-        _unitOfWork.Permissions.Remove(existing);
+        foreach (var p in permissions)
+            _unitOfWork.Permissions.Remove(p);
         await _unitOfWork.SaveChangesAsync();
-    }
-
-    private async Task EnsureCanShareAsync(int userId, int fileId)
-    {
-        if (!await CanAccessFileAsync(userId, fileId, FileAction.Share))
-            throw new UnauthorizedAccessException("Bu dosyanın izinlerini değiştirme yetkiniz yok.");
     }
 
     private async Task<bool> IsAdminAsync(User user)
@@ -95,24 +171,17 @@ public class PermissionService : IPermissionService
         return role?.Name == RoleNames.Admin;
     }
 
-    private async Task<FileAction> GetGrantedActionsAsync(int userId, int fileId)
+    private static FileAction ToActions(IEnumerable<Permission> permissions)
     {
-        var permission = await FindFilePermissionAsync(userId, fileId);
-        if (permission is null)
-            return FileAction.None;
-
         var actions = FileAction.None;
-        if (permission.CanRead) actions |= FileAction.Read;
-        if (permission.CanWrite) actions |= FileAction.Write;
-        if (permission.CanDelete) actions |= FileAction.Delete;
-        if (permission.CanShare) actions |= FileAction.Share;
+        foreach (var p in permissions)
+        {
+            if (p.CanRead) actions |= FileAction.Read;
+            if (p.CanWrite) actions |= FileAction.Write;
+            if (p.CanDelete) actions |= FileAction.Delete;
+            if (p.CanShare) actions |= FileAction.Share;
+        }
         return actions;
-    }
-
-    private async Task<Permission?> FindFilePermissionAsync(int userId, int fileId)
-    {
-        var list = await _unitOfWork.Permissions.FindAsync(p => p.UserId == userId && p.VaultFileId == fileId);
-        return list.FirstOrDefault();
     }
 
     private static void Apply(Permission permission, FileAction actions)
