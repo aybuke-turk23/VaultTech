@@ -1,3 +1,4 @@
+using VaultTech.Business.Events;
 using VaultTech.Business.Factories;
 using VaultTech.Business.Security;
 using VaultTech.DataAccess.Abstractions;
@@ -10,15 +11,21 @@ public class AuthService : IAuthService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IUserFactory _userFactory;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly IEventPublisher _events;
 
     // Kullanıcı bulunamadığında da aynı maliyette doğrulama yapılsın diye kullanılan sahte hash.
     private readonly Lazy<string> _dummyHash;
 
-    public AuthService(IUnitOfWork unitOfWork, IUserFactory userFactory, IPasswordHasher passwordHasher)
+    public AuthService(
+        IUnitOfWork unitOfWork,
+        IUserFactory userFactory,
+        IPasswordHasher passwordHasher,
+        IEventPublisher events)
     {
         _unitOfWork = unitOfWork;
         _userFactory = userFactory;
         _passwordHasher = passwordHasher;
+        _events = events;
         _dummyHash = new Lazy<string>(() => _passwordHasher.Hash(Guid.NewGuid().ToString()));
     }
 
@@ -45,6 +52,19 @@ public class AuthService : IAuthService
         });
 
         await _unitOfWork.SaveChangesAsync();
+
+        // Yalnızca başarılı kayıt yayınlanır. Başarısız kayıt (alınmış ad) güvenlik açısından
+        // anlamlı değil ve SecurityAlertObserver'da yanlış uyarı üretirdi.
+        await _events.PublishAsync(new VaultEvent
+        {
+            UserId = user.Id,
+            Action = VaultEventActions.Register,
+            TargetType = "User",
+            TargetId = user.Id,
+            Success = true,
+            Details = $"UserName: {name}"
+        });
+
         return user;
     }
 
@@ -68,17 +88,16 @@ public class AuthService : IAuthService
             success = false;
         }
 
-        await _unitOfWork.AuditLogs.AddAsync(new AuditLog
+        // Kaydı AuditLogObserver yazar; art arda başarısız denemelerde SecurityAlertObserver uyarı üretir.
+        await _events.PublishAsync(new VaultEvent
         {
             UserId = user?.Id,
-            Action = "Login",
+            Action = VaultEventActions.Login,
             TargetType = "User",
             TargetId = user?.Id,
             Success = success,
-            Details = $"UserName: {name}",
-            Timestamp = DateTime.UtcNow
+            Details = $"UserName: {name}"
         });
-        await _unitOfWork.SaveChangesAsync();
 
         if (!success)
             return null;
