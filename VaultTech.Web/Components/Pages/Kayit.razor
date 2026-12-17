@@ -1,0 +1,105 @@
+@page "/kayit"
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@using Microsoft.EntityFrameworkCore
+@using VaultTech.Business.Services
+@using VaultTech.Web.Auth
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+
+@* Bu sayfa bilerek etkileşimsiz (statik) çalışır: cookie yalnızca normal bir HTTP isteğinde yazılabilir. *@
+
+<PageTitle>Kayıt ol</PageTitle>
+
+<h1>Kayıt ol</h1>
+
+<div class="row">
+    <div class="col-md-5">
+        @if (_error is not null)
+        {
+            <div class="alert alert-danger" role="alert">@_error</div>
+        }
+
+        <EditForm Model="Input" method="post" OnValidSubmit="RegisterAsync" FormName="kayit">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label for="userName" class="form-label">Kullanıcı adı</label>
+                <InputText id="userName" class="form-control" @bind-Value="Input.UserName" autocomplete="username" />
+                <ValidationMessage For="() => Input.UserName" class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label for="password" class="form-label">Parola</label>
+                <InputText id="password" type="password" class="form-control" @bind-Value="Input.Password" autocomplete="new-password" />
+                <ValidationMessage For="() => Input.Password" class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label for="confirmPassword" class="form-label">Parola (tekrar)</label>
+                <InputText id="confirmPassword" type="password" class="form-control" @bind-Value="Input.ConfirmPassword" autocomplete="new-password" />
+                <ValidationMessage For="() => Input.ConfirmPassword" class="text-danger" />
+            </div>
+
+            <button type="submit" class="btn btn-primary">Kayıt ol</button>
+        </EditForm>
+
+        <p class="mt-3">Zaten hesabın var mı? <a href="giris">Giriş yap</a></p>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private RegisterInput Input { get; set; } = new();
+
+    private string? _error;
+
+    private async Task RegisterAsync()
+    {
+        // Yeni kullanıcılar her zaman Viewer olur; rolü kullanıcı seçemez, Admin sonradan değiştirir.
+        VaultTech.Entities.User user;
+        try
+        {
+            user = await AuthService.RegisterAsync(Input.UserName, Input.Password);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DbUpdateException)
+        {
+            // DbUpdateException: aynı anda aynı adla iki kayıt olursa benzersiz index yakalar.
+            _error = "Bu kullanıcı adı zaten kullanılıyor.";
+            ClearPasswords();
+            return;
+        }
+
+        await HttpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            AuthHelpers.CreatePrincipal(user));
+
+        Navigation.NavigateTo("/", forceLoad: true);
+    }
+
+    private void ClearPasswords()
+    {
+        Input.Password = string.Empty;
+        Input.ConfirmPassword = string.Empty;
+    }
+
+    private sealed class RegisterInput
+    {
+        [Required(ErrorMessage = "Kullanıcı adı gerekli.")]
+        [StringLength(50, MinimumLength = 3, ErrorMessage = "Kullanıcı adı 3 ile 50 karakter arasında olmalı.")]
+        [RegularExpression(@"^[a-zA-Z0-9._-]+$", ErrorMessage = "Kullanıcı adında yalnızca harf, rakam, nokta, tire ve alt çizgi olabilir.")]
+        public string UserName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Parola gerekli.")]
+        [StringLength(100, MinimumLength = 8, ErrorMessage = "Parola en az 8 karakter olmalı.")]
+        public string Password { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Parolayı tekrar gir.")]
+        [Compare(nameof(Password), ErrorMessage = "Parolalar aynı değil.")]
+        public string ConfirmPassword { get; set; } = string.Empty;
+    }
+}

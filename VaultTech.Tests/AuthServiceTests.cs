@@ -53,6 +53,38 @@ public class AuthServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task RegisterAsync_KullaniciyaKokKlasorAcar()
+    {
+        var user = await _auth.RegisterAsync("ayse", "Parola-1");
+
+        var folder = await _context.Folders.SingleAsync();
+        Assert.Equal(FolderNames.Root, folder.Name);
+        Assert.Null(folder.ParentId);
+        Assert.Equal(user.Id, folder.OwnerId);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_HerKullaniciyaKendiKokKlasorunuAcar()
+    {
+        var ayse = await _auth.RegisterAsync("ayse", "Parola-1");
+        var mehmet = await _auth.RegisterAsync("mehmet", "Parola-2");
+
+        Assert.Equal(1, await _context.Folders.CountAsync(f => f.OwnerId == ayse.Id && f.ParentId == null));
+        Assert.Equal(1, await _context.Folders.CountAsync(f => f.OwnerId == mehmet.Id && f.ParentId == null));
+    }
+
+    [Fact]
+    public async Task RegisterAsync_BasarisizKayit_KlasorAcmaz()
+    {
+        await _auth.RegisterAsync("ayse", "Parola-1");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _auth.RegisterAsync("ayse", "Baska-Parola"));
+        await Assert.ThrowsAsync<ArgumentException>(() => _auth.RegisterAsync("mehmet", "Parola-2", "Yonetici"));
+
+        Assert.Equal(1, await _context.Folders.CountAsync());
+    }
+
+    [Fact]
     public async Task RegisterAsync_VerilenRolleKaydeder()
     {
         var user = await _auth.RegisterAsync("editor1", "Parola-1", RoleNames.Editor);
@@ -92,6 +124,19 @@ public class AuthServiceTests : IDisposable
         Assert.Equal("Login", log.Action);
         Assert.True(log.Success);
         Assert.Equal(registered.Id, log.UserId);
+    }
+
+    [Fact]
+    public async Task LoginAsync_RolYuklenmemisOlsaBile_RoluDoldurur()
+    {
+        await _auth.RegisterAsync("editor1", "Parola-1", RoleNames.Editor);
+        _context.ChangeTracker.Clear(); // Yeni bir istek gibi: kullanıcı ve rol bellekte değil.
+
+        var user = await _auth.LoginAsync("editor1", "Parola-1");
+
+        Assert.NotNull(user);
+        Assert.NotNull(user.Role);
+        Assert.Equal(RoleNames.Editor, user.Role.Name);
     }
 
     [Fact]

@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using VaultTech.Business.Events;
 using VaultTech.Business.Factories;
@@ -7,6 +10,7 @@ using VaultTech.Business.Services;
 using VaultTech.DataAccess;
 using VaultTech.DataAccess.Abstractions;
 using VaultTech.DataAccess.Repositories;
+using VaultTech.Web.Auth;
 using VaultTech.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -29,6 +33,24 @@ builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 builder.Services.AddScoped<IUserFactory, UserFactory>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 
+// Oturum: giriş cookie'si. Sayfa yenilense de oturum düşmez.
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(o =>
+    {
+        o.LoginPath = "/giris";
+        o.LogoutPath = "/cikis";
+        o.AccessDeniedPath = "/giris";
+        o.ExpireTimeSpan = TimeSpan.FromHours(8);
+        o.SlidingExpiration = true;
+        o.Cookie.Name = "VaultTech.Auth";
+        o.Cookie.HttpOnly = true;
+        o.Cookie.SameSite = SameSiteMode.Lax;
+        o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddScoped<ISessionService, CookieSessionService>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -41,11 +63,20 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+// Çıkış: yalnızca POST ve antiforgery token ile (form alanı olduğu için token otomatik doğrulanır).
+app.MapPost("/cikis", async (HttpContext context, [FromForm] string? returnUrl) =>
+{
+    await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    return Results.LocalRedirect(AuthHelpers.SafeReturnUrl(returnUrl));
+});
 
 app.Run();
