@@ -12,6 +12,7 @@ using VaultTech.DataAccess.Abstractions;
 using VaultTech.DataAccess.Repositories;
 using VaultTech.Web.Auth;
 using VaultTech.Web.Components;
+using VaultTech.Web.Startup;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -32,6 +33,7 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 builder.Services.AddScoped<IUserFactory, UserFactory>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<AdminSeeder>();
 
 // Oturum: giriş cookie'si. Sayfa yenilense de oturum düşmez.
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -78,5 +80,8 @@ app.MapPost("/cikis", async (HttpContext context, [FromForm] string? returnUrl) 
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     return Results.LocalRedirect(AuthHelpers.SafeReturnUrl(returnUrl));
 });
+
+// Migration'ları uygula ve gerekirse ilk Admin'i oluştur (bkz. KURULUM.md).
+await app.InitializeDatabaseAsync();
 
 app.Run();
