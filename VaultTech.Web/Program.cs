@@ -7,6 +7,7 @@ using VaultTech.Business.Factories;
 using VaultTech.Business.Permissions;
 using VaultTech.Business.Security;
 using VaultTech.Business.Services;
+using VaultTech.Business.Tree;
 using VaultTech.DataAccess;
 using VaultTech.DataAccess.Abstractions;
 using VaultTech.DataAccess.Repositories;
@@ -36,6 +37,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddSingleton<IEncryptionStrategy, AesEncryptionStrategy>();
 builder.Services.AddSingleton<IKeyProtector>(_ =>
     new MasterKeyProtector(builder.Configuration["Encryption:MasterKey"]));
+builder.Services.AddScoped<IFolderTreeService, FolderTreeService>();
 builder.Services.AddScoped<AdminSeeder>();
 builder.Services.AddScoped<IUserAdminService, UserAdminService>();
 
