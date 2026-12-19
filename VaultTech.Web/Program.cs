@@ -5,10 +5,12 @@ using Microsoft.EntityFrameworkCore;
 using VaultTech.Business.Events;
 using VaultTech.Business.Files;
 using VaultTech.Business.Factories;
+using VaultTech.Business.Folders;
 using VaultTech.Business.Permissions;
 using VaultTech.Business.Processing;
 using VaultTech.Business.Security;
 using VaultTech.Business.Services;
+using VaultTech.Business.Sharing;
 using VaultTech.Business.Tree;
 using VaultTech.DataAccess;
 using VaultTech.DataAccess.Abstractions;
@@ -29,6 +31,8 @@ builder.Services.AddSingleton(_ => new FailedAttemptTracker(TimeProvider.System)
 builder.Services.AddScoped<IVaultEventObserver, AuditLogObserver>();
 builder.Services.AddScoped<IVaultEventObserver, SecurityAlertObserver>();
 builder.Services.AddScoped<IEventPublisher, EventPublisher>();
+builder.Services.AddScoped<IAuditLogService, AuditLogService>();
+builder.Services.AddScoped<ISharingService, SharingService>();
 
 builder.Services.AddDbContext<VaultTechDbContext>(o =>
     o.UseSqlite(builder.Configuration.GetConnectionString("Default")));
@@ -46,6 +50,7 @@ builder.Services.AddSingleton<IFileProcessorFactory, FileProcessorFactory>();
 builder.Services.AddScoped<VaultFileService>();
 // Emine'nin Proxy'si gelince bu satır Proxy'yi döndürecek şekilde değişir; sayfalar yalnızca IVaultFileService'i kullanır.
 builder.Services.AddScoped<IVaultFileService>(sp => sp.GetRequiredService<VaultFileService>());
+builder.Services.AddScoped<IFolderService, FolderService>();
 builder.Services.AddScoped<AdminSeeder>();
 builder.Services.AddScoped<IUserAdminService, UserAdminService>();
 

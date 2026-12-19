@@ -1,0 +1,181 @@
+@page "/izinler/{Tur}/{Id:int}"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using VaultTech.Business.Permissions
+@using VaultTech.Business.Services
+@using VaultTech.Business.Sharing
+@inject ISharingService Sharing
+@inject ISessionService Session
+
+<PageTitle>İzinler</PageTitle>
+
+@if (_target is null)
+{
+    <h1>İzinler</h1>
+    <div class="alert alert-danger">Adres geçersiz. Tür "dosya" ya da "klasor" olmalı.</div>
+}
+else if (_details is null && _error is not null)
+{
+    <h1>İzinler</h1>
+    <div class="alert alert-danger" role="alert">@_error</div>
+}
+else if (_details is null)
+{
+    <p>Yükleniyor...</p>
+}
+else
+{
+    <h1>İzinler: @_details.Name</h1>
+    <p class="text-muted">
+        @(_target.Type == ShareTargetType.Folder ? "Klasör" : "Dosya") · Sahibi: @_details.OwnerName.
+        @if (_target.Type == ShareTargetType.Folder)
+        {
+            <span>Klasöre verilen izin, içindeki tüm alt klasörlere ve dosyalara da geçer.</span>
+        }
+    </p>
+
+    @if (_message is not null)
+    {
+        <div class="alert @(_isError ? "alert-danger" : "alert-success")" role="alert">@_message</div>
+    }
+
+    <h2 class="h5 mt-4">Kimlerin izni var</h2>
+    @if (_details.Entries.Count == 0)
+    {
+        <p>Henüz kimseyle paylaşılmadı.</p>
+    }
+    else
+    {
+        <table class="table table-sm align-middle" style="max-width: 48rem;">
+            <thead><tr><th>Kullanıcı</th><th>İzinler</th><th>Verildiği tarih</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var e in _details.Entries)
+                {
+                    <tr>
+                        <td>@e.UserName</td>
+                        <td>@ActionText.Of(e.Actions)</td>
+                        <td>@e.GrantedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                        <td><button class="btn btn-sm btn-outline-danger" disabled="@_busy" @onclick="() => RevokeAsync(e)">Kaldır</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <h2 class="h5 mt-4">İzin ver</h2>
+    <div class="row g-2 align-items-end" style="max-width: 48rem;">
+        <div class="col-md-4">
+            <label for="userName" class="form-label">Kullanıcı adı</label>
+            <input id="userName" class="form-control" @bind="_userName" />
+        </div>
+        <div class="col-md-6">
+            <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="r" @bind="_read" /><label class="form-check-label" for="r">Okuma</label></div>
+            <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="w" @bind="_write" /><label class="form-check-label" for="w">Yazma</label></div>
+            <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="d" @bind="_delete" /><label class="form-check-label" for="d">Silme</label></div>
+            <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" id="s" @bind="_share" /><label class="form-check-label" for="s">Paylaşma</label></div>
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-primary" disabled="@_busy" @onclick="GrantAsync">İzin ver</button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string Tur { get; set; } = string.Empty;
+    [Parameter] public int Id { get; set; }
+
+    private ShareTarget? _target;
+    private ShareDetails? _details;
+    private int _userId;
+    private string _userName = string.Empty;
+    private bool _read = true, _write, _delete, _share;
+    private bool _busy, _isError;
+    private string? _message, _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _target = Tur.ToLowerInvariant() switch
+        {
+            "dosya" => new ShareTarget(ShareTargetType.File, Id),
+            "klasor" => new ShareTarget(ShareTargetType.Folder, Id),
+            _ => null
+        };
+        if (_target is null)
+            return;
+
+        // userId her zaman oturumdan alınır; servis yetkiyi ayrıca kontrol eder.
+        var id = await Session.GetCurrentUserIdAsync();
+        if (id is null)
+        {
+            _error = "Oturum bulunamadı, lütfen yeniden giriş yapın.";
+            return;
+        }
+        _userId = id.Value;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _details = await Sharing.GetShareDetailsAsync(_userId, _target!);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException)
+        {
+            _details = null;
+            _error = ex.Message;
+        }
+    }
+
+    private async Task GrantAsync()
+    {
+        var actions = FileAction.None;
+        if (_read) actions |= FileAction.Read;
+        if (_write) actions |= FileAction.Write;
+        if (_delete) actions |= FileAction.Delete;
+        if (_share) actions |= FileAction.Share;
+
+        if (string.IsNullOrWhiteSpace(_userName) || actions == FileAction.None)
+        {
+            Show("Kullanıcı adı yazın ve en az bir izin seçin.", true);
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            await Sharing.GrantAsync(_userId, _target!, _userName, actions);
+            Show($"{_userName.Trim()} kullanıcısına izin verildi: {ActionText.Of(actions)}.", false);
+            _userName = string.Empty;
+        });
+    }
+
+    private Task RevokeAsync(PermissionEntry entry) => RunAsync(async () =>
+    {
+        await Sharing.RevokeAsync(_userId, _target!, entry.UserId);
+        Show($"{entry.UserName} kullanıcısının izni kaldırıldı.", false);
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _busy = true;
+        try
+        {
+            await action();
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            Show(ex.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void Show(string message, bool isError)
+    {
+        _message = message;
+        _isError = isError;
+    }
+}

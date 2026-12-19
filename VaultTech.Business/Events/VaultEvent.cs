@@ -31,6 +31,9 @@ public static class VaultEventActions
     public const string FileDownload = "FileDownload";
     public const string FileDelete = "FileDelete";
     public const string FileList = "FileList";
+    public const string FolderCreate = "FolderCreate";
+    public const string FolderRename = "FolderRename";
+    public const string FolderDelete = "FolderDelete";
     public const string PermissionGrant = "PermissionGrant";
     public const string PermissionRevoke = "PermissionRevoke";
     public const string SecurityAlert = "SecurityAlert";
