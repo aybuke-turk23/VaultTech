@@ -22,7 +22,7 @@ else if (_items.Count == 0)
 else
 {
     <table class="table table-sm align-middle" style="max-width: 48rem;">
-        <thead><tr><th>Tür</th><th>Ad</th><th>Sahibi</th><th>İzinlerin</th></tr></thead>
+        <thead><tr><th>Tür</th><th>Ad</th><th>Sahibi</th><th>İzinlerin</th><th></th></tr></thead>
         <tbody>
             @foreach (var item in _items)
             {
@@ -31,6 +31,16 @@ else
                     <td>@item.Name</td>
                     <td>@item.OwnerName</td>
                     <td>@ActionText.Of(item.Actions)</td>
+                    <td class="text-end">
+                        @if (item.Type == ShareTargetType.Folder)
+                        {
+                            <a class="btn btn-sm btn-outline-primary" href="@($"dosyalar?klasor={item.Id}&ad={Uri.EscapeDataString(item.Name)}")">Aç</a>
+                        }
+                        else if (item.Actions.HasFlag(VaultTech.Business.Permissions.FileAction.Read))
+                        {
+                            <a class="btn btn-sm btn-outline-primary" href="@($"indir/{item.Id}")" download target="_blank">İndir</a>
+                        }
+                    </td>
                 </tr>
             }
         </tbody>
