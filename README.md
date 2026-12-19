@@ -13,6 +13,9 @@ Kurulum ve çalıştırma adımları [KURULUM.md](KURULUM.md) dosyasında.
   - Oturum cookie ile tutulur ve her istekte veritabanından yeniden doğrulanır. Rolü değiştirilen kullanıcının yetkisi hemen değişir, yeniden giriş gerekmez.
 - **Roller:** Admin, Editor ve Viewer. Kayıt olan herkes Viewer olur. Admin, `/kullanicilar` sayfasından rolleri değiştirir.
 - **Başlangıç Admin'i:** İlk açılışta, ayarlardaki kullanıcı adı ve parolayla bir Admin hesabı oluşturulur.
+- **Dosyalar:**
+  - Kullanıcı klasörlerine en fazla 20 MB'lık dosya yükler, indirir ve siler.
+  - Dosyalar diskte `vault-storage/` klasöründe rastgele (GUID) adlarla, sıkıştırılmış ve şifreli durur.
 - **Klasörler:**
   - Her kullanıcının bir kök klasörü ("Dosyalarım") vardır.
   - Kullanıcı bu klasörün altına klasör oluşturabilir, klasörlerin adını değiştirebilir ve boş klasörleri silebilir.
@@ -25,7 +28,7 @@ Kurulum ve çalıştırma adımları [KURULUM.md](KURULUM.md) dosyasında.
   - Klasöre verilen izin, klasörün içindeki her şeye geçer.
   - "Benimle paylaşılanlar" sayfası, başkalarının kullanıcıyla paylaştığı dosya ve klasörleri gösterir.
 - **Denetim kaydı:**
-  - Giriş, kayıt, rol değişikliği, klasör işlemleri ve izin değişiklikleri kaydedilir. Yetkisiz denemeler de dahildir.
+  - Giriş, kayıt, rol değişikliği, dosya yükleme/indirme/silme, klasör işlemleri ve izin değişiklikleri kaydedilir. Yetkisiz denemeler de dahildir.
   - Admin bu kaydı `/denetim` sayfasında görür.
   - Beş dakika içinde üç başarısız deneme olursa güvenlik uyarısı oluşur.
 
@@ -47,13 +50,13 @@ Sayfalar yalnızca Business katmanındaki arayüzleri kullanır. Business katman
 |---|---|---|
 | Repository | `DataAccess/Abstractions/IRepository.cs`, `DataAccess/Repositories/` | Tablolara erişimi tek bir arayüzün arkasında toplar. |
 | Unit of Work | `DataAccess/Abstractions/IUnitOfWork.cs` | Birden fazla tablodaki değişikliği tek `SaveChanges` ile kaydeder. Örneğin kayıt olurken kullanıcı ve kök klasörü birlikte oluşur. |
-| Factory | `Business/Factories/UserFactory.cs` | Yeni kullanıcıyı doğru rol ve parola özetiyle oluşturur. |
+| Factory | `Business/Factories/UserFactory.cs`, `Business/Processing/FileProcessorFactory.cs` | Yeni kullanıcıyı doğru rol ve parola özetiyle oluşturur. Dosya işleme hattını, hangi adımların gireceğine göre kurar. |
 | Strategy | `Business/Security/IEncryptionStrategy.cs`, `AesEncryptionStrategy.cs` | Şifreleme algoritması bir arayüzün arkasında durur, değiştirmek kolaydır. Şu an AES-256-GCM kullanılıyor. |
 | Observer | `Business/Events/` (`EventPublisher`, `AuditLogObserver`, `SecurityAlertObserver`) | Servisler yalnızca olay yayınlar. Denetim kaydını yazmak ve güvenlik uyarısı üretmek gözlemcilerin işidir. |
 | Composite | `Business/Tree/` (`IVaultItem`, `FolderNode`, `FileNode`) | Klasör ağacında klasör ve dosya aynı arayüzle gezilir. Örneğin bir klasörün toplam boyutu bu yolla hesaplanır. |
 | Facade | `Business/Sharing/ISharingService.cs` | Sayfalar paylaşım işlerini tek bir servisten yapar. Kullanıcı arama, izin servisi ve olay yayınlama bu servisin arkasındadır. |
-| Decorator | Dosya servisi *(yapılıyor)* | Dosya yüklenirken önce sıkıştırılır, sonra şifrelenir. İndirilirken ters sırayla açılır. |
-| Proxy | Dosya servisi önünde *(yapılıyor)* | Her dosya işleminden önce izin servisine sorar. Yetkisi olmayan kullanıcı asıl servise ulaşamaz. |
+| Decorator | `Business/Processing/` (`CompressionDecorator`, `EncryptionDecorator`, `WatermarkDecorator`) | Dosya yüklenirken önce sıkıştırılır, sonra şifrelenir. İndirilirken ters sırayla açılır; metin dosyalarının sonuna "bu dosyayı X indirdi" satırı eklenir. Her adım ayrı bir sınıftır, istenen adımlar üst üste sarılır. |
+| Proxy | `Business/Files/VaultFileServiceProxy.cs` | Dosya servisiyle aynı arayüzü uygular ve her işlemden önce izin servisine sorar. Yetkisi olmayan kullanıcı asıl servise ulaşamaz. Her erişim, reddedilenler de, olay olarak yayınlanır. |
 
 ## Sayfalar
 
@@ -61,7 +64,8 @@ Sayfalar yalnızca Business katmanındaki arayüzleri kullanır. Business katman
 |---|---|---|
 | `/giris`, `/kayit` | Herkes | Giriş ve kayıt formları |
 | `/` | Herkes | Ana sayfa. Giriş yapan kullanıcı burada adını ve rolünü görür. |
-| `/dosyalar` | Giriş yapanlar | Klasör ağacı, dosya yükleme, indirme ve silme *(yapılıyor)* |
+| `/dosyalar` | Giriş yapanlar | Klasör ağacı; dosya yükleme (en fazla 20 MB), indirme ve silme; klasör oluşturma, yeniden adlandırma ve silme |
+| `/indir/{id}` | İzni olanlar | Dosyayı tarayıcıya indirir (Proxy üzerinden) |
 | `/paylasilanlar` | Giriş yapanlar | Benimle paylaşılan dosya ve klasörler |
 | `/izinler/dosya/{id}`, `/izinler/klasor/{id}` | Sahip ve paylaşma izni olanlar | Kullanıcı adıyla izin verme ve geri alma |
 | `/kullanicilar` | Admin | Kullanıcı listesi ve rol değiştirme |
