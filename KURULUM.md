@@ -25,7 +25,24 @@ dotnet user-secrets set "AdminSeed:Password" "<en az 8 karakterlik bir parola>" 
 
 ### 2. Şifreleme ana anahtarı
 
-Meral ekleyecek (şifreleme PR'ı ile birlikte).
+Dosyalar şifrelenirken her dosyanın kendi anahtarı bu ana anahtarla korunur. Ana anahtar user-secrets'ta
+durur; repoya girmez. **Tanımlı değilse uygulama açılışta hata verip durur.** `dotnet ef` komutları ve
+testler ana anahtar olmadan da çalışır.
+
+PowerShell'de, aynı pencerede tek tek çalıştır (32 baytlık rastgele anahtar üretip Base64 olarak kaydeder):
+
+```
+$b = New-Object byte[] 32
+$r = [Security.Cryptography.RandomNumberGenerator]::Create()
+$r.GetBytes($b)
+$k = [Convert]::ToBase64String($b)
+dotnet user-secrets set "Encryption:MasterKey" $k --project VaultTech.Web
+```
+
+- "Successfully saved" yazmalı. Anahtarı kimseyle paylaşma, ekran görüntüsünde de gösterme.
+- Herkesin anahtarı kendi bilgisayarındadır; bir bilgisayarda şifrelenen dosyalar başka bilgisayarda açılmaz.
+- Dosya yükledikten sonra anahtarı **değiştirme**: eski dosyalar bir daha açılamaz. Değiştirmen gerekirse
+  önce veritabanını ve `vault-storage/` klasörünü sıfırla.
 
 ### 3. Çalıştır
 

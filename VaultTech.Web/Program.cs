@@ -8,6 +8,7 @@ using VaultTech.Business.Permissions;
 using VaultTech.Business.Security;
 using VaultTech.Business.Services;
 using VaultTech.Business.Sharing;
+using VaultTech.Business.Tree;
 using VaultTech.DataAccess;
 using VaultTech.DataAccess.Abstractions;
 using VaultTech.DataAccess.Repositories;
@@ -36,6 +37,10 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 builder.Services.AddScoped<IUserFactory, UserFactory>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddSingleton<IEncryptionStrategy, AesEncryptionStrategy>();
+builder.Services.AddSingleton<IKeyProtector>(_ =>
+    new MasterKeyProtector(builder.Configuration["Encryption:MasterKey"]));
+builder.Services.AddScoped<IFolderTreeService, FolderTreeService>();
 builder.Services.AddScoped<AdminSeeder>();
 builder.Services.AddScoped<IUserAdminService, UserAdminService>();
 
@@ -63,6 +68,9 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<ISessionService, CookieSessionService>();
 
 var app = builder.Build();
+
+// Ana anahtar yoksa ya da geçersizse uygulama ilk dosya işleminde değil, açılışta dursun.
+app.Services.GetRequiredService<IKeyProtector>();
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
