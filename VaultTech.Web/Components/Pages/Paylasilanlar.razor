@@ -1,0 +1,48 @@
+@page "/paylasilanlar"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using VaultTech.Business.Services
+@using VaultTech.Business.Sharing
+@inject ISharingService Sharing
+@inject ISessionService Session
+
+<PageTitle>Benimle paylaşılanlar</PageTitle>
+
+<h1>Benimle paylaşılanlar</h1>
+<p class="text-muted">Başka kullanıcıların seninle paylaştığı dosya ve klasörler. Klasör izni içindeki her şeye geçer.</p>
+
+@if (_items is null)
+{
+    <p>Yükleniyor...</p>
+}
+else if (_items.Count == 0)
+{
+    <p>Seninle henüz bir şey paylaşılmadı.</p>
+}
+else
+{
+    <table class="table table-sm align-middle" style="max-width: 48rem;">
+        <thead><tr><th>Tür</th><th>Ad</th><th>Sahibi</th><th>İzinlerin</th></tr></thead>
+        <tbody>
+            @foreach (var item in _items)
+            {
+                <tr>
+                    <td>@(item.Type == ShareTargetType.Folder ? "Klasör" : "Dosya")</td>
+                    <td>@item.Name</td>
+                    <td>@item.OwnerName</td>
+                    <td>@ActionText.Of(item.Actions)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<SharedItem>? _items;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var userId = await Session.GetCurrentUserIdAsync();
+        _items = userId is null ? Array.Empty<SharedItem>() : await Sharing.GetSharedWithMeAsync(userId.Value);
+    }
+}
