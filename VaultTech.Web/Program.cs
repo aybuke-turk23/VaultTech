@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using VaultTech.Business.Events;
+using VaultTech.Business.Files;
 using VaultTech.Business.Factories;
 using VaultTech.Business.Folders;
 using VaultTech.Business.Permissions;
+using VaultTech.Business.Processing;
 using VaultTech.Business.Security;
 using VaultTech.Business.Services;
 using VaultTech.Business.Sharing;
@@ -42,6 +44,12 @@ builder.Services.AddSingleton<IEncryptionStrategy, AesEncryptionStrategy>();
 builder.Services.AddSingleton<IKeyProtector>(_ =>
     new MasterKeyProtector(builder.Configuration["Encryption:MasterKey"]));
 builder.Services.AddScoped<IFolderTreeService, FolderTreeService>();
+builder.Services.AddSingleton<IFileStorage>(_ =>
+    new DiskFileStorage(Path.Combine(builder.Environment.ContentRootPath, "vault-storage")));
+builder.Services.AddSingleton<IFileProcessorFactory, FileProcessorFactory>();
+builder.Services.AddScoped<VaultFileService>();
+// Emine'nin Proxy'si gelince bu satır Proxy'yi döndürecek şekilde değişir; sayfalar yalnızca IVaultFileService'i kullanır.
+builder.Services.AddScoped<IVaultFileService>(sp => sp.GetRequiredService<VaultFileService>());
 builder.Services.AddScoped<IFolderService, FolderService>();
 builder.Services.AddScoped<AdminSeeder>();
 builder.Services.AddScoped<IUserAdminService, UserAdminService>();
