@@ -7,6 +7,7 @@ using VaultTech.Business.Factories;
 using VaultTech.Business.Permissions;
 using VaultTech.Business.Security;
 using VaultTech.Business.Services;
+using VaultTech.Business.Sharing;
 using VaultTech.DataAccess;
 using VaultTech.DataAccess.Abstractions;
 using VaultTech.DataAccess.Repositories;
@@ -27,6 +28,7 @@ builder.Services.AddScoped<IVaultEventObserver, AuditLogObserver>();
 builder.Services.AddScoped<IVaultEventObserver, SecurityAlertObserver>();
 builder.Services.AddScoped<IEventPublisher, EventPublisher>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
+builder.Services.AddScoped<ISharingService, SharingService>();
 
 builder.Services.AddDbContext<VaultTechDbContext>(o =>
     o.UseSqlite(builder.Configuration.GetConnectionString("Default")));
