@@ -37,17 +37,17 @@ public class VaultFileService : IVaultFileService
     {
         ArgumentNullException.ThrowIfNull(content);
         if (content.Length == 0)
-            throw new ArgumentException("Dosya boş.", nameof(content));
+            throw new InvalidOperationException("Dosya boş.");
         if (content.Length > VaultFileLimits.MaxFileSizeBytes)
-            throw new ArgumentException("Dosya 20 MB'tan büyük olamaz.", nameof(content));
+            throw new InvalidOperationException("Dosya 20 MB'tan büyük olamaz.");
 
         // "C:\klasör\rapor.pdf" gibi gelen adlardan yalnızca dosya adını al.
         var name = Path.GetFileName((fileName ?? string.Empty).Replace('\\', '/')).Trim();
         if (name.Length == 0)
-            throw new ArgumentException("Dosya adı boş olamaz.", nameof(fileName));
+            throw new InvalidOperationException("Dosya adı boş olamaz.");
 
         _ = await _unitOfWork.Folders.GetByIdAsync(folderId)
-            ?? throw new KeyNotFoundException("Klasör bulunamadı.");
+            ?? throw new InvalidOperationException("Klasör bulunamadı.");
 
         var type = string.IsNullOrWhiteSpace(contentType) ? DefaultContentType : contentType.Trim();
         var key = RandomNumberGenerator.GetBytes(_strategy.KeySizeBytes);
@@ -100,7 +100,7 @@ public class VaultFileService : IVaultFileService
         return file;
     }
 
-    public async Task<FileDownload> DownloadAsync(int userId, int fileId)
+    public async Task<DownloadedFile> DownloadAsync(int userId, int fileId)
     {
         var file = await GetFileAsync(fileId);
         var keyRecord = file.KeyRecord ?? await _unitOfWork.KeyRecords.GetByIdAsync(file.KeyRecordId)
@@ -122,7 +122,7 @@ public class VaultFileService : IVaultFileService
                 DownloadedBy = user?.UserName
             };
             var content = _processorFactory.Create().ProcessDownload(stored, context);
-            return new FileDownload(file.FileName, file.ContentType, content);
+            return new DownloadedFile(file.FileName, file.ContentType, content);
         }
         finally
         {
@@ -145,7 +145,7 @@ public class VaultFileService : IVaultFileService
     public async Task<IReadOnlyList<VaultFile>> ListAsync(int userId, int folderId)
     {
         _ = await _unitOfWork.Folders.GetByIdAsync(folderId)
-            ?? throw new KeyNotFoundException("Klasör bulunamadı.");
+            ?? throw new InvalidOperationException("Klasör bulunamadı.");
 
         var files = await _unitOfWork.VaultFiles.FindAsync(f => f.FolderId == folderId);
         return files.OrderBy(f => f.FileName, StringComparer.CurrentCultureIgnoreCase).ToList();
@@ -153,7 +153,7 @@ public class VaultFileService : IVaultFileService
 
     private async Task<VaultFile> GetFileAsync(int fileId) =>
         await _unitOfWork.VaultFiles.GetByIdAsync(fileId)
-        ?? throw new KeyNotFoundException("Dosya bulunamadı.");
+        ?? throw new InvalidOperationException("Dosya bulunamadı.");
 
     private static byte[] DecodeIv(string iv)
     {

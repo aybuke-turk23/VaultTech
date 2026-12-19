@@ -86,15 +86,15 @@ public class VaultFileServiceTests
     {
         var tooBig = new byte[VaultFileLimits.MaxFileSizeBytes + 1];
 
-        await Assert.ThrowsAsync<ArgumentException>(() => _service.UploadAsync(UserId, FolderId, "b.bin", "", tooBig));
-        await Assert.ThrowsAsync<ArgumentException>(() => _service.UploadAsync(UserId, FolderId, "b.bin", "", []));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.UploadAsync(UserId, FolderId, "b.bin", "", tooBig));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.UploadAsync(UserId, FolderId, "b.bin", "", []));
         Assert.Empty(_storage.Files);
     }
 
     [Fact]
     public async Task Yukleme_OlmayanKlasor_HataVerir()
     {
-        await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.UploadAsync(UserId, 999, "a.txt", "text/plain", new byte[] { 1 }));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.UploadAsync(UserId, 999, "a.txt", "text/plain", new byte[] { 1 }));
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public class VaultFileServiceTests
 
         Assert.Empty(_uow.FileRepo.Items);
         Assert.Empty(_storage.Files);
-        await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.DownloadAsync(UserId, 1));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.DownloadAsync(UserId, 1));
     }
 
     [Fact]
