@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using VaultTech.Business.Events;
 using VaultTech.Business.Factories;
+using VaultTech.Business.Folders;
 using VaultTech.Business.Permissions;
 using VaultTech.Business.Security;
 using VaultTech.Business.Services;
@@ -41,6 +42,7 @@ builder.Services.AddSingleton<IEncryptionStrategy, AesEncryptionStrategy>();
 builder.Services.AddSingleton<IKeyProtector>(_ =>
     new MasterKeyProtector(builder.Configuration["Encryption:MasterKey"]));
 builder.Services.AddScoped<IFolderTreeService, FolderTreeService>();
+builder.Services.AddScoped<IFolderService, FolderService>();
 builder.Services.AddScoped<AdminSeeder>();
 builder.Services.AddScoped<IUserAdminService, UserAdminService>();
 
