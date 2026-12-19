@@ -1,7 +1,51 @@
 ﻿@page "/"
+@using VaultTech.Business.Services
+@inject ISessionService Session
 
-<PageTitle>Home</PageTitle>
+<PageTitle>VaultTech</PageTitle>
 
-<h1>Hello, world!</h1>
+<h1>VaultTech</h1>
+<p class="lead">Dosyalarınızı şifreli olarak saklayın, klasörlerle düzenleyin ve kimin neye erişeceğine siz karar verin.</p>
 
-Welcome to your new app.
+@if (_loaded)
+{
+    if (_user is null)
+    {
+        <p>Başlamak için giriş yapın ya da yeni bir hesap açın.</p>
+        <a class="btn btn-primary me-2" href="giris">Giriş yap</a>
+        <a class="btn btn-outline-primary" href="kayit">Kayıt ol</a>
+    }
+    else
+    {
+        <div class="card" style="max-width: 36rem;">
+            <div class="card-body">
+                <h5 class="card-title">Hoş geldin, @_user.UserName</h5>
+                <p class="card-text mb-2">Rolün: <span class="badge bg-secondary">@_user.RoleName</span></p>
+                <p class="card-text text-muted">@RoleDescription(_user.RoleName)</p>
+                @if (_user.RoleName == RoleNames.Admin)
+                {
+                    <a class="btn btn-outline-primary btn-sm me-2" href="kullanicilar">Kullanıcılar</a>
+                    <a class="btn btn-outline-primary btn-sm" href="denetim">Denetim kaydı</a>
+                }
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private SessionUser? _user;
+    private bool _loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _user = await Session.GetCurrentUserAsync();
+        _loaded = true;
+    }
+
+    private static string RoleDescription(string roleName) => roleName switch
+    {
+        RoleNames.Admin => "Tüm dosyalara erişebilir, kullanıcıların rollerini değiştirebilir ve denetim kaydını görebilirsin.",
+        RoleNames.Editor => "Kendi dosyalarını yönetebilir, sana izin verilen dosya ve klasörlerde çalışabilirsin.",
+        _ => "Kendi dosyalarını yönetebilir, seninle paylaşılan dosyaları görebilirsin."
+    };
+}
