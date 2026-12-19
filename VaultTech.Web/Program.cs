@@ -27,6 +27,7 @@ builder.Services.AddSingleton(_ => new FailedAttemptTracker(TimeProvider.System)
 builder.Services.AddScoped<IVaultEventObserver, AuditLogObserver>();
 builder.Services.AddScoped<IVaultEventObserver, SecurityAlertObserver>();
 builder.Services.AddScoped<IEventPublisher, EventPublisher>();
+builder.Services.AddScoped<IAuditLogService, AuditLogService>();
 
 builder.Services.AddDbContext<VaultTechDbContext>(o =>
     o.UseSqlite(builder.Configuration.GetConnectionString("Default")));
