@@ -1,0 +1,345 @@
+@page "/dosyalar"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using VaultTech.Business.Files
+@using VaultTech.Business.Folders
+@using VaultTech.Business.Services
+@using VaultTech.Business.Tree
+@using VaultTech.Entities
+@inject IVaultFileService Files
+@inject IFolderService Folders
+@inject IFolderTreeService Tree
+@inject ISessionService Session
+
+<PageTitle>Dosyalarım</PageTitle>
+
+<h1>Dosyalarım</h1>
+
+@if (_message is not null)
+{
+    <div class="alert @(_isError ? "alert-danger" : "alert-success")" role="alert">@_message</div>
+}
+
+@if (_root is null)
+{
+    <p>@(_loadError ?? "Yükleniyor...")</p>
+}
+else
+{
+    <div class="row">
+        <div class="col-md-4 mb-3">
+            <h2 class="h6 text-muted">Klasörler</h2>
+            <ul class="list-unstyled">
+                <FolderTreeItem Node="_root" SelectedId="@(_isShared ? (int?)null : _currentId)" OnSelect="SelectFolderAsync" />
+            </ul>
+            <a href="paylasilanlar" class="small">Benimle paylaşılanlar →</a>
+        </div>
+
+        <div class="col-md-8">
+            <div class="d-flex align-items-baseline gap-2 mb-2">
+                <h2 class="h4 mb-0">@_currentName</h2>
+                @if (_isShared)
+                {
+                    <span class="badge bg-info text-dark">seninle paylaşıldı</span>
+                }
+                <span class="text-muted small">@_files.Count dosya · @Size(_currentSize)</span>
+            </div>
+
+            @if (!_isShared)
+            {
+                <div class="mb-3 small">
+                    <a href="@($"izinler/klasor/{_currentId}")">Bu klasörün izinleri</a>
+                </div>
+            }
+
+            @* Dosya yükleme: 20 MB sınırı hem burada hem dosya servisinde kontrol edilir. *@
+            <div class="mb-3">
+                <label class="form-label">Dosya yükle (en fazla 20 MB)</label>
+                <InputFile class="form-control" OnChange="UploadAsync" disabled="@_busy" />
+            </div>
+
+            @if (_files.Count == 0 && _subfolders.Count == 0)
+            {
+                <p class="text-muted">Bu klasör boş.</p>
+            }
+            else
+            {
+                <table class="table table-sm align-middle">
+                    <thead><tr><th>Ad</th><th>Boyut</th><th>Tarih</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var folder in _subfolders)
+                        {
+                            <tr>
+                                <td><button class="btn btn-link p-0" @onclick="() => OpenFolderAsync(folder.Id)">📁 @folder.Name</button></td>
+                                <td>@Size(folder.SizeBytes)</td>
+                                <td>@folder.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                                <td></td>
+                            </tr>
+                        }
+                        @foreach (var file in _files)
+                        {
+                            <tr>
+                                <td>📄 @file.FileName</td>
+                                <td>@Size(file.SizeBytes)</td>
+                                <td>@file.UploadedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                                <td class="text-end text-nowrap">
+                                    @* download + target: tarayıcı Blazor'un sayfa geçişine girmeden dosyayı indirir. *@
+                                    <a class="btn btn-sm btn-outline-primary" href="@($"indir/{file.Id}")" download target="_blank">İndir</a>
+                                    <a class="btn btn-sm btn-outline-secondary" href="@($"izinler/dosya/{file.Id}")">İzinler</a>
+                                    @if (_confirmDeleteFileId == file.Id)
+                                    {
+                                        <button class="btn btn-sm btn-danger" disabled="@_busy" @onclick="() => DeleteFileAsync(file)">Eminim, sil</button>
+                                        <button class="btn btn-sm btn-light" @onclick="() => _confirmDeleteFileId = null">Vazgeç</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-sm btn-outline-danger" @onclick="() => _confirmDeleteFileId = file.Id">Sil</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            <hr />
+            <div class="row g-2" style="max-width: 40rem;">
+                <div class="col-8">
+                    <input class="form-control form-control-sm" placeholder="Yeni klasör adı" @bind="_newFolderName" />
+                </div>
+                <div class="col-4">
+                    <button class="btn btn-sm btn-primary w-100" disabled="@_busy" @onclick="CreateFolderAsync">Klasör oluştur</button>
+                </div>
+                @if (!_isShared && _currentParentId is not null)
+                {
+                    <div class="col-8">
+                        <input class="form-control form-control-sm" placeholder="Yeni ad" @bind="_renameName" />
+                    </div>
+                    <div class="col-4">
+                        <button class="btn btn-sm btn-outline-primary w-100" disabled="@_busy" @onclick="RenameFolderAsync">Yeniden adlandır</button>
+                    </div>
+                    <div class="col-12">
+                        <button class="btn btn-sm btn-outline-danger" disabled="@_busy" @onclick="DeleteFolderAsync">Bu klasörü sil</button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    // Paylaşılan bir klasörü açmak için: /dosyalar?klasor=5&ad=Raporlar
+    [SupplyParameterFromQuery(Name = "klasor")] public int? KlasorId { get; set; }
+    [SupplyParameterFromQuery(Name = "ad")] public string? KlasorAdi { get; set; }
+
+    private int _userId;
+    private FolderNode? _root;
+    private int _currentId;
+    private int? _currentParentId;
+    private string _currentName = string.Empty;
+    private long _currentSize;
+    private bool _isShared;
+    private IReadOnlyList<FolderNode> _subfolders = Array.Empty<FolderNode>();
+    private IReadOnlyList<VaultFile> _files = Array.Empty<VaultFile>();
+
+    private string _newFolderName = string.Empty;
+    private string _renameName = string.Empty;
+    private int? _confirmDeleteFileId;
+    private bool _busy, _isError;
+    private string? _message, _loadError;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // userId her zaman oturumdan gelir; izin kontrolünü Proxy ve klasör servisi yapar.
+        var id = await Session.GetCurrentUserIdAsync();
+        if (id is null)
+        {
+            _loadError = "Oturum bulunamadı, lütfen yeniden giriş yapın.";
+            return;
+        }
+        _userId = id.Value;
+        await ReloadTreeAsync();
+        if (_root is not null)
+            await OpenFolderAsync(KlasorId ?? _root.Id, KlasorAdi);
+    }
+
+    private async Task ReloadTreeAsync()
+    {
+        try
+        {
+            _root = await Tree.GetTreeAsync(_userId);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _loadError = ex.Message;
+        }
+    }
+
+    private async Task OpenFolderAsync(int folderId, string? sharedName = null)
+    {
+        _confirmDeleteFileId = null;
+        var node = _root is null ? null : Find(_root, folderId);
+
+        if (node is not null)
+        {
+            _isShared = false;
+            _currentName = node.Name;
+            _currentParentId = node.ParentId;
+            _subfolders = node.Children.OfType<FolderNode>().ToList();
+        }
+        else
+        {
+            // Kendi ağacında olmayan klasör: başkasının seninle paylaştığı klasör.
+            _isShared = true;
+            _currentName = string.IsNullOrWhiteSpace(sharedName) ? $"Paylaşılan klasör #{folderId}" : sharedName;
+            _currentParentId = null;
+            _subfolders = Array.Empty<FolderNode>();
+        }
+        _currentId = folderId;
+        _renameName = _currentName;
+
+        try
+        {
+            // Dosyalar Proxy üzerinden gelir: okuma izni olmayanlar listeden ayıklanır.
+            _files = await Files.ListAsync(_userId, folderId);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException)
+        {
+            _files = Array.Empty<VaultFile>();
+            Show(ex is UnauthorizedAccessException ? "Bu klasörü görme yetkin yok." : "Klasör bulunamadı.", true);
+        }
+
+        // Composite: klasörün boyutu alt öğelerin toplamıdır.
+        _currentSize = node?.SizeBytes ?? _files.Sum(f => f.SizeBytes);
+    }
+
+    private Task SelectFolderAsync(int folderId) => OpenFolderAsync(folderId);
+
+    private async Task UploadAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file.Size > VaultFileLimits.MaxFileSizeBytes)
+        {
+            Show($"{file.Name} çok büyük. En fazla 20 MB yüklenebilir.", true);
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            await using var stream = file.OpenReadStream(maxAllowedSize: VaultFileLimits.MaxFileSizeBytes);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+
+            var contentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType;
+            await Files.UploadAsync(_userId, _currentId, file.Name, contentType, memory.ToArray());
+            Show($"{file.Name} şifrelenip kasaya yüklendi.", false);
+        });
+    }
+
+    private Task DeleteFileAsync(VaultFile file) => RunAsync(async () =>
+    {
+        await Files.DeleteAsync(_userId, file.Id);
+        Show($"{file.FileName} silindi.", false);
+    });
+
+    private Task CreateFolderAsync() => RunAsync(async () =>
+    {
+        var result = await Folders.CreateAsync(_userId, _currentId, _newFolderName);
+        ShowFolderResult(result, "Klasör oluşturuldu.");
+        if (result.Succeeded)
+            _newFolderName = string.Empty;
+    });
+
+    private Task RenameFolderAsync() => RunAsync(async () =>
+    {
+        var result = await Folders.RenameAsync(_userId, _currentId, _renameName);
+        ShowFolderResult(result, "Klasörün adı değiştirildi.");
+    });
+
+    private async Task DeleteFolderAsync()
+    {
+        var parentId = _currentParentId;
+        var deleted = false;
+        await RunAsync(async () =>
+        {
+            var result = await Folders.DeleteAsync(_userId, _currentId);
+            ShowFolderResult(result, "Klasör silindi.");
+            deleted = result.Succeeded;
+        }, reopenCurrent: false);
+
+        await ReloadTreeAsync();
+        await OpenFolderAsync(deleted && parentId is int p ? p : _currentId);
+    }
+
+    /// <summary>İşlemi çalıştırır, hatayı mesaja çevirir, sonra ağacı ve klasörü yeniden yükler.</summary>
+    private async Task RunAsync(Func<Task> action, bool reopenCurrent = true)
+    {
+        _busy = true;
+        try
+        {
+            await action();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Show("Bu işlem için yetkin yok. Deneme denetim kaydına geçti.", true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (reopenCurrent)
+        {
+            var message = _message;
+            var isError = _isError;
+            await ReloadTreeAsync();
+            await OpenFolderAsync(_currentId, _isShared ? _currentName : null);
+            Show(message, isError);
+        }
+    }
+
+    private void ShowFolderResult(FolderOperationResult result, string successMessage) =>
+        Show(result.Status switch
+        {
+            FolderOperationStatus.Success => successMessage,
+            FolderOperationStatus.NotAuthorized => "Bu işlem için yetkin yok.",
+            FolderOperationStatus.NotFound => "Klasör bulunamadı.",
+            FolderOperationStatus.InvalidName => "Geçersiz ad: boş olmamalı, çok uzun olmamalı ve / \\ : * ? \" < > | içermemeli.",
+            FolderOperationStatus.NameTaken => "Bu klasörde aynı adda bir klasör zaten var.",
+            FolderOperationStatus.CannotModifyRoot => "Kök klasör silinemez ve adı değiştirilemez.",
+            FolderOperationStatus.NotEmpty => "Önce klasörün içini boşaltın.",
+            _ => result.Status.ToString()
+        }, !result.Succeeded);
+
+    private void Show(string? message, bool isError)
+    {
+        _message = message;
+        _isError = isError;
+    }
+
+    private static FolderNode? Find(FolderNode node, int id)
+    {
+        if (node.Id == id)
+            return node;
+        foreach (var child in node.Children.OfType<FolderNode>())
+        {
+            if (Find(child, id) is { } found)
+                return found;
+        }
+        return null;
+    }
+
+    // Not: Razor, @code içinde satır başındaki "<" işaretini HTML sanıyor; o yüzden switch yerine if.
+    private static string Size(long bytes)
+    {
+        if (bytes >= 1024 * 1024)
+            return $"{bytes / (1024.0 * 1024):0.#} MB";
+        if (bytes >= 1024)
+            return $"{bytes / 1024.0:0.#} KB";
+        return $"{bytes} B";
+    }
+}

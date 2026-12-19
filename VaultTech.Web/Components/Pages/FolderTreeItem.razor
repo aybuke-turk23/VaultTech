@@ -1,0 +1,25 @@
+@using VaultTech.Business.Tree
+
+@* Klasör ağacının bir dalı. Kendi alt klasörleri için kendini tekrar kullanır (Composite ağacını gezer). *@
+<li>
+    <button class="btn btn-link p-0 text-start @(Node.Id == SelectedId ? "fw-bold" : "")"
+            @onclick="() => OnSelect.InvokeAsync(Node.Id)">📁 @Node.Name</button>
+    <span class="text-muted small">(@Node.FileCount)</span>
+    @if (Children.Count > 0)
+    {
+        <ul class="list-unstyled ms-3">
+            @foreach (var child in Children)
+            {
+                <FolderTreeItem Node="child" SelectedId="SelectedId" OnSelect="OnSelect" />
+            }
+        </ul>
+    }
+</li>
+
+@code {
+    [Parameter, EditorRequired] public FolderNode Node { get; set; } = null!;
+    [Parameter] public int? SelectedId { get; set; }
+    [Parameter] public EventCallback<int> OnSelect { get; set; }
+
+    private List<FolderNode> Children => Node.Children.OfType<FolderNode>().ToList();
+}

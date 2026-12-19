@@ -17,6 +17,7 @@ using VaultTech.DataAccess.Abstractions;
 using VaultTech.DataAccess.Repositories;
 using VaultTech.Web.Auth;
 using VaultTech.Web.Components;
+using VaultTech.Web.Files;
 using VaultTech.Web.Startup;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -48,8 +49,12 @@ builder.Services.AddSingleton<IFileStorage>(_ =>
     new DiskFileStorage(Path.Combine(builder.Environment.ContentRootPath, "vault-storage")));
 builder.Services.AddSingleton<IFileProcessorFactory, FileProcessorFactory>();
 builder.Services.AddScoped<VaultFileService>();
-// Emine'nin Proxy'si gelince bu satır Proxy'yi döndürecek şekilde değişir; sayfalar yalnızca IVaultFileService'i kullanır.
-builder.Services.AddScoped<IVaultFileService>(sp => sp.GetRequiredService<VaultFileService>());
+// Proxy deseni: sayfalar IVaultFileService istediğinde gerçek servisi değil, onu saran Proxy'yi alır.
+// Proxy önce izni kontrol eder, olayı yayınlar; izin varsa isteği gerçek servise iletir.
+builder.Services.AddScoped<IVaultFileService>(sp => new VaultFileServiceProxy(
+    sp.GetRequiredService<VaultFileService>(),
+    sp.GetRequiredService<IPermissionService>(),
+    sp.GetRequiredService<IEventPublisher>()));
 builder.Services.AddScoped<IFolderService, FolderService>();
 builder.Services.AddScoped<AdminSeeder>();
 builder.Services.AddScoped<IUserAdminService, UserAdminService>();
@@ -107,6 +112,9 @@ app.MapPost("/cikis", async (HttpContext context, [FromForm] string? returnUrl) 
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     return Results.LocalRedirect(AuthHelpers.SafeReturnUrl(returnUrl));
 });
+
+// Dosya indirme: /indir/{id} (Proxy üzerinden).
+app.MapFileDownload();
 
 // Migration'ları uygula ve gerekirse ilk Admin'i oluştur (bkz. KURULUM.md).
 await app.InitializeDatabaseAsync();
