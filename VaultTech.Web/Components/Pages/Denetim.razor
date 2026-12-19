@@ -1,0 +1,102 @@
+@page "/denetim"
+@attribute [Authorize(Roles = RoleNames.Admin)]
+@rendermode InteractiveServer
+@using VaultTech.Business
+@using VaultTech.Business.Events
+@using VaultTech.Business.Services
+@inject IAuditLogService AuditLogService
+@inject ISessionService SessionService
+
+<PageTitle>Denetim kaydı</PageTitle>
+
+<h1>Denetim kaydı</h1>
+
+<div class="d-flex align-items-center gap-3 mb-3">
+    <div class="form-check form-switch">
+        <input class="form-check-input" type="checkbox" id="alertsOnly"
+               checked="@_alertsOnly" @onchange="ToggleAlertsAsync" />
+        <label class="form-check-label" for="alertsOnly">Yalnızca güvenlik uyarıları</label>
+    </div>
+    <button class="btn btn-outline-secondary btn-sm" @onclick="LoadAsync">Yenile</button>
+</div>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger" role="alert">@_error</div>
+}
+else if (_entries is null)
+{
+    <p>Yükleniyor…</p>
+}
+else if (_entries.Count == 0)
+{
+    <p>Kayıt yok.</p>
+}
+else
+{
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <th>Zaman</th>
+                <th>Kullanıcı</th>
+                <th>İşlem</th>
+                <th>Hedef</th>
+                <th>Sonuç</th>
+                <th>Ayrıntı</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var e in _entries)
+            {
+                <tr class="@RowClass(e)">
+                    <td>@e.Timestamp.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td>
+                    <td>@(e.UserName ?? "—")</td>
+                    <td>@e.Action</td>
+                    <td>@e.TargetType @(e.TargetId is int id ? $"#{id}" : "")</td>
+                    <td>@(e.Success ? "Başarılı" : "Reddedildi")</td>
+                    <td>@e.Details</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<AuditLogEntry>? _entries;
+    private bool _alertsOnly;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task ToggleAlertsAsync(ChangeEventArgs args)
+    {
+        _alertsOnly = args.Value is true;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        // userId her zaman oturumdan alınır, sayfadaki bir alandan değil.
+        var userId = await SessionService.GetCurrentUserIdAsync();
+        if (userId is null)
+        {
+            _error = "Oturum bulunamadı, lütfen yeniden giriş yapın.";
+            return;
+        }
+
+        try
+        {
+            _entries = await AuditLogService.GetRecentAsync(userId.Value, alertsOnly: _alertsOnly);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private static string RowClass(AuditLogEntry e) =>
+        e.Action == VaultEventActions.SecurityAlert ? "table-danger"
+        : !e.Success ? "table-warning"
+        : "";
+}
