@@ -70,6 +70,7 @@ public class VaultFileServiceProxyTests
         await _proxy.DeleteAsync(AdminId, FileId);
 
         Assert.Equal(new[] { "Delete:10" }, _inner.Calls);
+        Assert.Equal("rapor.pdf", _events.Received[^1].Details); // Denetim kaydında silinen dosyanın adı görünür.
     }
 
     [Fact]
@@ -94,6 +95,33 @@ public class VaultFileServiceProxyTests
         Assert.Equal("a.txt", uploaded.FileName);
         Assert.Equal(VaultEventActions.FileUpload, _events.Received[^1].Action);
         Assert.True(_events.Received[^1].Success);
+    }
+
+    [Fact]
+    public async Task YeniSurum_DosyadaYazmaIzniIster()
+    {
+        await _permissions.GrantFileAccessAsync(OwnerId, FileId, OtherId, FileAction.Read);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            _proxy.ReplaceAsync(OtherId, FileId, "application/pdf", [1, 2]));
+        Assert.Equal(VaultEventActions.FileReplace, _events.Received[^1].Action);
+        Assert.False(_events.Received[^1].Success);
+        Assert.Empty(_inner.Calls);
+
+        await _permissions.GrantFileAccessAsync(OwnerId, FileId, OtherId, FileAction.Write);
+        await _proxy.ReplaceAsync(OtherId, FileId, "application/pdf", [1, 2]);
+
+        Assert.Equal(new[] { "Replace:10" }, _inner.Calls);
+        Assert.True(_events.Received[^1].Success);
+    }
+
+    [Fact]
+    public async Task YeniSurum_KlasordekiYazmaIzniDosyayaGecer()
+    {
+        await _permissions.GrantFolderAccessAsync(OwnerId, FolderId, OtherId, FileAction.Write);
+
+        await _proxy.ReplaceAsync(OtherId, SecretFileId, "text/plain", [1]);
+
+        Assert.Equal(new[] { "Replace:11" }, _inner.Calls);
     }
 
     [Fact]
@@ -138,6 +166,14 @@ public class VaultFileServiceProxyTests
             return Task.FromResult(file);
         }
 
+        public Task<VaultFile> ReplaceAsync(int userId, int fileId, string contentType, byte[] content)
+        {
+            Calls.Add($"Replace:{fileId}");
+            var f = Files.Single(x => x.Id == fileId);
+            f.SizeBytes = content.Length;
+            return Task.FromResult(f);
+        }
+
         public Task<DownloadedFile> DownloadAsync(int userId, int fileId)
         {
             Calls.Add($"Download:{fileId}");
@@ -145,10 +181,10 @@ public class VaultFileServiceProxyTests
             return Task.FromResult(new DownloadedFile(f.FileName, "application/octet-stream", []));
         }
 
-        public Task DeleteAsync(int userId, int fileId)
+        public Task<VaultFile> DeleteAsync(int userId, int fileId)
         {
             Calls.Add($"Delete:{fileId}");
-            return Task.CompletedTask;
+            return Task.FromResult(Files.Single(x => x.Id == fileId));
         }
 
         public Task<IReadOnlyList<VaultFile>> ListAsync(int userId, int folderId) =>

@@ -5,11 +5,19 @@
 @using VaultTech.Business.Sharing
 @inject ISharingService Sharing
 @inject ISessionService Session
+@using VaultTech.Business.Files
+@using VaultTech.Business.Permissions
+@inject IVaultFileService Files
 
 <PageTitle>Benimle paylaşılanlar</PageTitle>
 
 <h1>Benimle paylaşılanlar</h1>
 <p class="text-muted">Başka kullanıcıların seninle paylaştığı dosya ve klasörler. Klasör izni içindeki her şeye geçer.</p>
+
+@if (_message is not null)
+{
+    <div class="alert @(_isError ? "alert-danger" : "alert-success")" role="alert">@_message</div>
+}
 
 @if (_items is null)
 {
@@ -31,14 +39,45 @@ else
                     <td>@item.Name</td>
                     <td>@item.OwnerName</td>
                     <td>@ActionText.Of(item.Actions)</td>
-                    <td class="text-end">
+                    <td class="text-end text-nowrap">
                         @if (item.Type == ShareTargetType.Folder)
                         {
                             <a class="btn btn-sm btn-outline-primary" href="@($"dosyalar?klasor={item.Id}&ad={Uri.EscapeDataString(item.Name)}")">Aç</a>
+                            if (item.Actions.HasFlag(FileAction.Share))
+                            {
+                                <a class="btn btn-sm btn-outline-secondary ms-1" href="@($"izinler/klasor/{item.Id}")">İzinler</a>
+                            }
                         }
-                        else if (item.Actions.HasFlag(VaultTech.Business.Permissions.FileAction.Read))
+                        else
                         {
-                            <a class="btn btn-sm btn-outline-primary" href="@($"indir/{item.Id}")" download target="_blank">İndir</a>
+                            if (item.Actions.HasFlag(FileAction.Read))
+                            {
+                                <a class="btn btn-sm btn-outline-primary" href="@($"indir/{item.Id}")" download target="_blank">İndir</a>
+                            }
+                            if (item.Actions.HasFlag(FileAction.Write))
+                            {
+                                @* Görünmeyen dosya seçici; etikete tıklayınca açılır. *@
+                                <label class="btn btn-sm btn-outline-secondary mb-0 ms-1">
+                                    Yeni sürüm
+                                    <InputFile @key="_inputKey" class="d-none" OnChange="e => ReplaceFileAsync(item, e)" disabled="@_busy" />
+                                </label>
+                            }
+                            if (item.Actions.HasFlag(FileAction.Share))
+                            {
+                                <a class="btn btn-sm btn-outline-secondary ms-1" href="@($"izinler/dosya/{item.Id}")">İzinler</a>
+                            }
+                            if (item.Actions.HasFlag(FileAction.Delete))
+                            {
+                                if (_confirmDeleteId == item.Id)
+                                {
+                                    <button class="btn btn-sm btn-danger" disabled="@_busy" @onclick="() => DeleteFileAsync(item)">Eminim, sil</button>
+                                    <button class="btn btn-sm btn-light" @onclick="() => _confirmDeleteId = null">Vazgeç</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => _confirmDeleteId = item.Id">Sil</button>
+                                }
+                            }
                         }
                     </td>
                 </tr>
@@ -49,10 +88,91 @@ else
 
 @code {
     private IReadOnlyList<SharedItem>? _items;
+    private int? _confirmDeleteId;
+    private int _inputKey; // Değişince dosya seçici yeniden çizilir.
+    private bool _busy, _isError;
+    private string? _message;
 
     protected override async Task OnInitializedAsync()
     {
         var userId = await Session.GetCurrentUserIdAsync();
         _items = userId is null ? Array.Empty<SharedItem>() : await Sharing.GetSharedWithMeAsync(userId.Value);
+    }
+
+    private async Task ReplaceFileAsync(SharedItem item, InputFileChangeEventArgs e)
+    {
+        var userId = await Session.GetCurrentUserIdAsync();
+        if (userId is null)
+            return;
+
+        var file = e.File;
+        if (file.Size > VaultFileLimits.MaxFileSizeBytes)
+        {
+            Show($"{file.Name} çok büyük. En fazla 20 MB yüklenebilir.", true);
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await using var stream = file.OpenReadStream(maxAllowedSize: VaultFileLimits.MaxFileSizeBytes);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+
+            var contentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType;
+            // Proxy yazma iznini kontrol eder; izin yoksa reddeder ve denemeyi kayda geçirir.
+            await Files.ReplaceAsync(userId.Value, item.Id, contentType, memory.ToArray());
+            Show($"{item.Name} için yeni sürüm şifrelenip kaydedildi.", false);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Show("Bu işlem için yetkin yok. Deneme denetim kaydına geçti.", true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+            _inputKey++;
+        }
+    }
+
+    private async Task DeleteFileAsync(SharedItem item)
+    {
+        var userId = await Session.GetCurrentUserIdAsync();
+        if (userId is null)
+            return;
+
+        _busy = true;
+        try
+        {
+            // Proxy silme iznini kontrol eder; izin yoksa UnauthorizedAccessException atar ve denemeyi kayda geçirir.
+            await Files.DeleteAsync(userId.Value, item.Id);
+            Show($"{item.Name} silindi.", false);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Show("Bu işlem için yetkin yok. Deneme denetim kaydına geçti.", true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+            _confirmDeleteId = null;
+        }
+
+        // Silinen dosyanın izinleri veritabanında otomatik silinir; liste yenilenince satır kalkar.
+        _items = await Sharing.GetSharedWithMeAsync(userId.Value);
+    }
+
+    private void Show(string message, bool isError)
+    {
+        _message = message;
+        _isError = isError;
     }
 }

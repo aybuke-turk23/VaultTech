@@ -26,6 +26,7 @@ Kurulum ve çalıştırma adımları [KURULUM.md](KURULUM.md) dosyasında.
 - **İzinler ve paylaşım:**
   - Bir dosyanın ya da klasörün sahibi, onun üzerinde her şeyi yapabilir.
   - Klasöre verilen izin, klasörün içindeki her şeye geçer.
+  - Okuma: indirme. Yazma: klasöre dosya ve alt klasör ekleme, klasörün adını değiştirme, dosyanın yeni sürümünü yükleme. Silme: dosyayı ya da klasörü silme. Paylaşma: başkalarına izin verme ve geri alma.
   - "Benimle paylaşılanlar" sayfası, başkalarının kullanıcıyla paylaştığı dosya ve klasörleri gösterir.
 - **Denetim kaydı:**
   - Giriş, kayıt, rol değişikliği, dosya yükleme/indirme/silme, klasör işlemleri ve izin değişiklikleri kaydedilir. Yetkisiz denemeler de dahildir.
@@ -64,9 +65,9 @@ Sayfalar yalnızca Business katmanındaki arayüzleri kullanır. Business katman
 |---|---|---|
 | `/giris`, `/kayit` | Herkes | Giriş ve kayıt formları |
 | `/` | Herkes | Ana sayfa. Giriş yapan kullanıcı burada adını ve rolünü görür. |
-| `/dosyalar` | Giriş yapanlar | Klasör ağacı; dosya yükleme (en fazla 20 MB), indirme ve silme; klasör oluşturma, yeniden adlandırma ve silme |
+| `/dosyalar` | Giriş yapanlar | Klasör ağacı; dosya yükleme (en fazla 20 MB), indirme, yeni sürüm yükleme ve silme; klasör oluşturma, yeniden adlandırma ve silme. Paylaşılan klasörlerde düğmeler kullanıcının iznine göre görünür. |
 | `/indir/{id}` | İzni olanlar | Dosyayı tarayıcıya indirir (Proxy üzerinden) |
-| `/paylasilanlar` | Giriş yapanlar | Benimle paylaşılan dosya ve klasörler |
+| `/paylasilanlar` | Giriş yapanlar | Benimle paylaşılan dosya ve klasörler. Verilen izne göre indirme, yeni sürüm yükleme, silme ve izinleri yönetme düğmeleri çıkar. |
 | `/izinler/dosya/{id}`, `/izinler/klasor/{id}` | Sahip ve paylaşma izni olanlar | Kullanıcı adıyla izin verme ve geri alma |
 | `/kullanicilar` | Admin | Kullanıcı listesi ve rol değiştirme |
 | `/denetim` | Admin | Denetim kaydı |

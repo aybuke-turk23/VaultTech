@@ -34,6 +34,16 @@ public class VaultFileServiceProxy : IVaultFileService
         return file;
     }
 
+    public async Task<VaultFile> ReplaceAsync(int userId, int fileId, string contentType, byte[] content)
+    {
+        if (!await _permissions.CanAccessFileAsync(userId, fileId, FileAction.Write))
+            await DenyAsync(VaultEventActions.FileReplace, userId, "File", fileId, "Yetkisiz güncelleme denemesi");
+
+        var file = await _inner.ReplaceAsync(userId, fileId, contentType, content);
+        await PublishAsync(VaultEventActions.FileReplace, userId, "File", file.Id, true, $"{file.FileName} ({file.SizeBytes} bayt)");
+        return file;
+    }
+
     public async Task<DownloadedFile> DownloadAsync(int userId, int fileId)
     {
         if (!await _permissions.CanAccessFileAsync(userId, fileId, FileAction.Read))
@@ -44,13 +54,14 @@ public class VaultFileServiceProxy : IVaultFileService
         return result;
     }
 
-    public async Task DeleteAsync(int userId, int fileId)
+    public async Task<VaultFile> DeleteAsync(int userId, int fileId)
     {
         if (!await _permissions.CanAccessFileAsync(userId, fileId, FileAction.Delete))
             await DenyAsync(VaultEventActions.FileDelete, userId, "File", fileId, "Yetkisiz silme denemesi");
 
-        await _inner.DeleteAsync(userId, fileId);
-        await PublishAsync(VaultEventActions.FileDelete, userId, "File", fileId, true, null);
+        var file = await _inner.DeleteAsync(userId, fileId);
+        await PublishAsync(VaultEventActions.FileDelete, userId, "File", fileId, true, file.FileName);
+        return file;
     }
 
     public async Task<IReadOnlyList<VaultFile>> ListAsync(int userId, int folderId)

@@ -28,6 +28,7 @@ public static class VaultEventActions
     public const string Register = "Register";
     public const string RoleChange = "RoleChange";
     public const string FileUpload = "FileUpload";
+    public const string FileReplace = "FileReplace";
     public const string FileDownload = "FileDownload";
     public const string FileDelete = "FileDelete";
     public const string FileList = "FileList";

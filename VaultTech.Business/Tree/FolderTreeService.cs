@@ -19,6 +19,19 @@ public class FolderTreeService : IFolderTreeService
                    .FirstOrDefault()
                    ?? throw new InvalidOperationException("Kullanıcının kök klasörü bulunamadı.");
 
+        return await BuildFromAsync(root);
+    }
+
+    public async Task<FolderNode> GetSubtreeAsync(int folderId)
+    {
+        var start = await _unitOfWork.Folders.GetByIdAsync(folderId)
+                    ?? throw new InvalidOperationException("Klasör bulunamadı.");
+
+        return await BuildFromAsync(start);
+    }
+
+    private async Task<FolderNode> BuildFromAsync(Folder root)
+    {
         // Alt klasörleri kat kat oku: kökün çocukları, onların çocukları...
         var folders = new List<Folder> { root };
         var seen = new HashSet<int> { root.Id };
