@@ -78,6 +78,10 @@ else
             <button class="btn btn-primary" disabled="@_busy" @onclick="GrantAsync">İzin ver</button>
         </div>
     </div>
+    <p class="text-muted small mt-2" style="max-width: 48rem;">
+        Viewer rolündeki kullanıcılar başkalarının dosyalarında yalnızca okuyabilir. Onlara verilen yazma, silme
+        ve paylaşma izinleri, Admin kullanıcıyı Editor yaptığında geçerli olur.
+    </p>
 }
 
 @code {

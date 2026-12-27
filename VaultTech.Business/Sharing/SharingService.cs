@@ -89,6 +89,8 @@ public class SharingService : ISharingService
         var rows = await _unitOfWork.Permissions.FindAsync(p => p.UserId == userId);
         var users = await UserNamesAsync();
         var result = new List<SharedItem>();
+        // Rol sınırı (Viewer yalnızca okur) burada da uygulanır; sayfa kullanılabilen izinleri gösterir.
+        var limit = await _permissions.GetRoleLimitAsync(userId);
 
         foreach (var p in rows)
         {
@@ -96,13 +98,13 @@ public class SharingService : ISharingService
                 && file.OwnerId != userId)
             {
                 result.Add(new SharedItem(ShareTargetType.File, file.Id, file.FileName,
-                    users.GetValueOrDefault(file.OwnerId, "?"), ToActions(p)));
+                    users.GetValueOrDefault(file.OwnerId, "?"), ToActions(p) & limit));
             }
             else if (p.FolderId is int folderId && await _unitOfWork.Folders.GetByIdAsync(folderId) is { } folder
                      && folder.OwnerId != userId)
             {
                 result.Add(new SharedItem(ShareTargetType.Folder, folder.Id, folder.Name,
-                    users.GetValueOrDefault(folder.OwnerId, "?"), ToActions(p)));
+                    users.GetValueOrDefault(folder.OwnerId, "?"), ToActions(p) & limit));
             }
         }
 

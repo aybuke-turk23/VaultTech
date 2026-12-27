@@ -12,6 +12,10 @@ Kurulum ve çalıştırma adımları [KURULUM.md](KURULUM.md) dosyasında.
   - Parolalar PBKDF2 (SHA-256, 100.000 tur, kullanıcıya özel salt) ile saklanır.
   - Oturum cookie ile tutulur ve her istekte veritabanından yeniden doğrulanır. Rolü değiştirilen kullanıcının yetkisi hemen değişir, yeniden giriş gerekmez.
 - **Roller:** Admin, Editor ve Viewer. Kayıt olan herkes Viewer olur. Admin, `/kullanicilar` sayfasından rolleri değiştirir.
+  - Admin her dosyaya erişir.
+  - Editor, kendisine verilen izinlerin hepsini kullanır.
+  - Viewer, başkalarının dosya ve klasörlerinde yalnızca okuyabilir (indirme), kendisine daha fazla izin verilmiş olsa bile. Kullanıcı Editor yapılınca bu izinler hemen geçerli olur.
+  - Herkes kendi dosyalarında her şeyi yapabilir.
 - **Başlangıç Admin'i:** İlk açılışta, ayarlardaki kullanıcı adı ve parolayla bir Admin hesabı oluşturulur.
 - **Dosyalar:**
   - Kullanıcı klasörlerine en fazla 20 MB'lık dosya yükler, indirir ve siler.

@@ -10,6 +10,9 @@ namespace VaultTech.Business.Permissions;
 /// 3. Klasöre verilen izin (ve klasörün sahipliği), içindeki tüm alt klasörlere ve dosyalara geçer.
 /// 4. Diğer durumlarda Permission tablosuna bakılır. Bir kullanıcının izinleri, dosyanın kendisine
 ///    ve üstündeki tüm klasörlere verilen izinlerin birleşimidir.
+/// 5. Rol bu izinlere üst sınır koyar: Viewer, başkalarının dosya ve klasörlerinde yalnızca okuyabilir
+///    (kendisine yazma/silme/paylaşma verilmiş olsa bile). Editor için sınır yoktur. Kendi dosyalarında
+///    herkes her şeyi yapar. Viewer, Editor yapılınca daha önce verilen izinler hemen geçerli olur.
 /// </summary>
 public class PermissionService : IPermissionService
 {
@@ -37,10 +40,13 @@ public class PermissionService : IPermissionService
         if (file.OwnerId == userId)
             return true;
 
-        var granted = ToActions(await _unitOfWork.Permissions.FindAsync(
-            p => p.UserId == userId && p.VaultFileId == fileId));
+        var (chain, ownsFolder) = await GetFolderChainActionsAsync(userId, file.FolderId);
+        if (ownsFolder)
+            return true;
 
-        granted |= await GetFolderChainActionsAsync(userId, file.FolderId);
+        var granted = chain | ToActions(await _unitOfWork.Permissions.FindAsync(
+            p => p.UserId == userId && p.VaultFileId == fileId));
+        granted &= await RoleLimitAsync(user);
         return (granted & action) == action;
     }
 
@@ -58,8 +64,24 @@ public class PermissionService : IPermissionService
         if (await _unitOfWork.Folders.GetByIdAsync(folderId) is null)
             return false;
 
-        var granted = await GetFolderChainActionsAsync(userId, folderId);
+        var (granted, ownsFolder) = await GetFolderChainActionsAsync(userId, folderId);
+        if (ownsFolder)
+            return true;
+
+        granted &= await RoleLimitAsync(user);
         return (granted & action) == action;
+    }
+
+    public async Task<FileAction> GetRoleLimitAsync(int userId)
+    {
+        var user = await _unitOfWork.Users.GetByIdAsync(userId);
+        return user is null ? FileAction.None : await RoleLimitAsync(user);
+    }
+
+    private async Task<FileAction> RoleLimitAsync(User user)
+    {
+        var role = user.Role ?? await _unitOfWork.Roles.GetByIdAsync(user.RoleId);
+        return role?.Name == RoleNames.Viewer ? FileAction.Read : FileAction.All;
     }
 
     public async Task GrantFileAccessAsync(int granterId, int fileId, int targetUserId, FileAction actions)
@@ -104,9 +126,9 @@ public class PermissionService : IPermissionService
 
     /// <summary>
     /// Klasörden başlayıp köke kadar yukarı çıkar ve yol üzerindeki izinleri birleştirir.
-    /// Yoldaki klasörlerden birinin sahibiyse tüm yetkileri döner.
+    /// Yoldaki klasörlerden birinin sahibiyse Owns = true döner (sahiplik rol sınırından etkilenmez).
     /// </summary>
-    private async Task<FileAction> GetFolderChainActionsAsync(int userId, int startFolderId)
+    private async Task<(FileAction Actions, bool Owns)> GetFolderChainActionsAsync(int userId, int startFolderId)
     {
         var granted = FileAction.None;
         var visited = new HashSet<int>();
@@ -118,17 +140,17 @@ public class PermissionService : IPermissionService
             if (folder is null)
                 break;
             if (folder.OwnerId == userId)
-                return FileAction.All;
+                return (FileAction.All, true);
 
             granted |= ToActions(await _unitOfWork.Permissions.FindAsync(
                 p => p.UserId == userId && p.FolderId == id));
 
-            if (granted == FileAction.All)
-                break;
+            // Tüm izinler toplansa bile yukarı çıkmaya devam edilir: üstte bir klasörün sahibiyse
+            // rol sınırı uygulanmamalı.
             currentId = folder.ParentId;
         }
 
-        return granted;
+        return (granted, false);
     }
 
     private async Task SavePermissionAsync(Permission? existing, FileAction actions, int targetUserId,

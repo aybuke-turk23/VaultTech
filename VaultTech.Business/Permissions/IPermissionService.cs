@@ -13,6 +13,13 @@ public interface IPermissionService
     Task<bool> CanAccessFolderAsync(int userId, int folderId, FileAction action);
 
     /// <summary>
+    /// Kullanıcının rolüne göre başkalarının dosya ve klasörlerinde en fazla yapabileceği işlemler:
+    /// Viewer için yalnızca Read, diğer roller için All. Kullanıcı yoksa None.
+    /// Paylaşılan izinler bu sınırla kesilir; kullanıcının kendi dosyaları bu sınırdan etkilenmez.
+    /// </summary>
+    Task<FileAction> GetRoleLimitAsync(int userId);
+
+    /// <summary>
     /// granterId, targetUserId'ye dosya üzerinde verilen işlemlerin iznini verir.
     /// Veren kişinin Share yetkisi yoksa UnauthorizedAccessException fırlatır.
     /// </summary>
