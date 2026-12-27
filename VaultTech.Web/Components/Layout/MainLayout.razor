@@ -9,10 +9,10 @@
         <div class="top-row px-4">
             <AuthorizeView>
                 <Authorized>
-                    <span class="text-muted">@context.User.Identity?.Name</span>
+                    <span class="vt-topbar-user"><span class="vt-icon vt-icon-user" aria-hidden="true"></span>@context.User.Identity?.Name</span>
                 </Authorized>
                 <NotAuthorized>
-                    <a href="giris">Giriş yap</a>
+                    <a href="giris"><span class="vt-icon vt-icon-login" aria-hidden="true"></span> Giriş yap</a>
                 </NotAuthorized>
             </AuthorizeView>
         </div>

@@ -1,19 +1,216 @@
+/* VaultTech kimliği: renkler, yazı tipleri ve ikonlar tek yerde. */
+:root {
+    --vt-navy: #0f2a44;
+    --vt-teal: #0b5563;
+    --vt-accent: #0f766e;
+    --vt-accent-hover: #115e59;
+    --vt-accent-light: #2dd4bf;
+    --vt-ink: #1e293b;
+    --vt-muted: #64748b;
+    --vt-surface: #f5f7fa;
+    --vt-border: #e2e8f0;
+    --vt-font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --vt-font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --vt-font-mono: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
+
+    --bs-primary: var(--vt-accent);
+    --bs-primary-rgb: 15, 118, 110;
+    --bs-link-color: var(--vt-accent);
+    --bs-link-color-rgb: 15, 118, 110;
+    --bs-link-hover-color: var(--vt-accent-hover);
+    --bs-link-hover-color-rgb: 17, 94, 89;
+    --bs-body-color: var(--vt-ink);
+    --bs-border-color: var(--vt-border);
+}
+
 html, body {
-    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-family: var(--vt-font);
+    color: var(--vt-ink);
+}
+
+main {
+    background-color: var(--vt-surface);
+    min-height: 100vh;
+}
+
+h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
+    font-family: var(--vt-font-display);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--vt-navy);
+}
+
+h1 {
+    font-size: 1.75rem;
+    margin-bottom: 0.75rem;
+}
+
+.lead {
+    color: var(--vt-muted);
+}
+
+code, kbd, pre, samp, .vt-mono {
+    font-family: var(--vt-font-mono);
 }
 
 a, .btn-link {
-    color: #006bb7;
+    color: var(--vt-accent);
 }
 
 .btn-primary {
-    color: #fff;
-    background-color: #1b6ec2;
-    border-color: #1861ac;
+    --bs-btn-color: #fff;
+    --bs-btn-bg: var(--vt-accent);
+    --bs-btn-border-color: var(--vt-accent);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--vt-accent-hover);
+    --bs-btn-hover-border-color: var(--vt-accent-hover);
+    --bs-btn-active-bg: var(--vt-accent-hover);
+    --bs-btn-active-border-color: var(--vt-accent-hover);
+    --bs-btn-disabled-bg: var(--vt-accent);
+    --bs-btn-disabled-border-color: var(--vt-accent);
 }
 
-.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+.btn-outline-primary {
+    --bs-btn-color: var(--vt-accent);
+    --bs-btn-border-color: var(--vt-accent);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--vt-accent);
+    --bs-btn-hover-border-color: var(--vt-accent);
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--vt-accent-hover);
+    --bs-btn-active-border-color: var(--vt-accent-hover);
+}
+
+.btn {
+    border-radius: 0.5rem;
+    font-weight: 500;
+}
+
+.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-select:focus, .form-check-input:focus {
+  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem rgba(45, 212, 191, 0.6);
+}
+
+.form-control:focus, .form-select:focus {
+    border-color: var(--vt-accent-light);
+}
+
+.form-check-input:checked {
+    background-color: var(--vt-accent);
+    border-color: var(--vt-accent);
+}
+
+.form-control, .form-select {
+    border-radius: 0.5rem;
+}
+
+.form-label {
+    font-weight: 500;
+}
+
+.card {
+    border: 1px solid var(--vt-border);
+    border-radius: 0.75rem;
+    box-shadow: 0 1px 3px rgba(15, 42, 68, 0.06);
+}
+
+.table {
+    --bs-table-bg: #fff;
+    border: 1px solid var(--vt-border);
+    border-radius: 0.5rem;
+    overflow: hidden;
+}
+
+.table > thead th {
+    background-color: #eef2f6;
+    color: var(--vt-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.badge.bg-secondary {
+    background-color: var(--vt-teal) !important;
+}
+
+.alert {
+    border-radius: 0.5rem;
+}
+
+/* İkonlar: renklerini yazının renginden alır (currentColor). Kullanım: <span class="vt-icon vt-icon-folder"></span> */
+.vt-icon {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    vertical-align: -0.25em;
+    background-color: currentColor;
+    -webkit-mask: var(--vt-icon) center / contain no-repeat;
+    mask: var(--vt-icon) center / contain no-repeat;
+}
+
+.vt-icon-shield {
+    --vt-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z'/%3E%3Crect x='9' y='11' width='6' height='5' rx='1'/%3E%3Cpath d='M10 11V9.5a2 2 0 0 1 4 0V11'/%3E%3C/svg%3E");
+}
+
+.vt-icon-home {
+    --vt-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-7 9 7'/%3E%3Cpath d='M5 10v10h5v-6h4v6h5V10'/%3E%3C/svg%3E");
+}
+
+.vt-icon-folder {
+    --vt-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/svg%3E");
+}
+
+.vt-icon-share {
+    --vt-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='18' cy='5' r='2.5'/%3E%3Ccircle cx='6' cy='12' r='2.5'/%3E%3Ccircle cx='18' cy='19' r='2.5'/%3E%3Cpath d='M8.2 10.9l7.6-4.8M8.2 13.1l7.6 4.8'/%3E%3C/svg%3E");
+}
+
+.vt-icon-users {
+    --vt-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6'/%3E%3Cpath d='M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2.1.7 3.5 2.8 3.5 5.7'/%3E%3C/svg%3E");
+}
+
+.vt-icon-audit {
+    --vt-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='4' width='14' height='17' rx='2'/%3E%3Crect x='9' y='2.5' width='6' height='3' rx='1'/%3E%3Cpath d='M9 13l2 2 4-4'/%3E%3C/svg%3E");
+}
+
+.vt-icon-user {
+    --vt-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c0-4 3.6-7 8-7s8 3 8 7'/%3E%3C/svg%3E");
+}
+
+.vt-icon-logout {
+    --vt-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3'/%3E%3Cpath d='M14 8l4 4-4 4M18 12H9'/%3E%3C/svg%3E");
+}
+
+.vt-icon-login {
+    --vt-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3'/%3E%3Cpath d='M10 8l4 4-4 4M14 12H4'/%3E%3C/svg%3E");
+}
+
+.vt-icon-user-plus {
+    --vt-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6'/%3E%3Cpath d='M19 8v6M16 11h6'/%3E%3C/svg%3E");
+}
+
+.vt-icon-lock {
+    --vt-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='10' width='14' height='11' rx='2'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E");
+}
+
+.vt-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--vt-font-display);
+    font-weight: 700;
+    letter-spacing: 0.01em;
+}
+
+    .vt-brand .vt-icon {
+        width: 1.6rem;
+        height: 1.6rem;
+        color: var(--vt-accent-light);
+    }
+
+.vt-brand-accent {
+    color: var(--vt-accent-light);
+    margin-left: -0.5rem;
 }
 
 .content {
@@ -43,7 +240,7 @@ h1:focus {
 }
 
     .blazor-error-boundary::after {
-        content: "An error has occurred."
+        content: "Bir hata oluştu."
     }
 
 .darker-border-checkbox.form-check-input {
