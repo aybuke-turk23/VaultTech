@@ -29,8 +29,11 @@ public interface IVaultFileService
     /// </summary>
     Task<VaultFile> ReplaceAsync(int userId, int fileId, string contentType, byte[] content);
 
-    /// <summary>Dosyayı, anahtar kaydını ve diskteki şifreli kopyasını siler. Dosya yoksa InvalidOperationException fırlatır.</summary>
-    Task DeleteAsync(int userId, int fileId);
+    /// <summary>
+    /// Dosyayı, anahtar kaydını ve diskteki şifreli kopyasını siler; silinen dosyanın bilgisini döndürür
+    /// (denetim kaydına adının yazılabilmesi için). Dosya yoksa InvalidOperationException fırlatır.
+    /// </summary>
+    Task<VaultFile> DeleteAsync(int userId, int fileId);
 
     /// <summary>Klasördeki dosyaları ada göre sıralı döndürür (alt klasörlerdekiler hariç). Klasör yoksa InvalidOperationException fırlatır.</summary>
     Task<IReadOnlyList<VaultFile>> ListAsync(int userId, int folderId);

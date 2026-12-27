@@ -181,7 +181,7 @@ public class VaultFileService : IVaultFileService
         }
     }
 
-    public async Task DeleteAsync(int userId, int fileId)
+    public async Task<VaultFile> DeleteAsync(int userId, int fileId)
     {
         var file = await GetFileAsync(fileId);
         var storedName = file.StoredPath;
@@ -191,6 +191,7 @@ public class VaultFileService : IVaultFileService
 
         // Önce kayıt silinir; disk silinemese bile dosya artık açılamaz (anahtarı silindi).
         await _storage.DeleteAsync(storedName);
+        return file;
     }
 
     public async Task<IReadOnlyList<VaultFile>> ListAsync(int userId, int folderId)

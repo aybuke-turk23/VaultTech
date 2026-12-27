@@ -51,8 +51,8 @@ else
                 <tr class="@RowClass(e)">
                     <td>@e.Timestamp.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td>
                     <td>@(e.UserName ?? "—")</td>
-                    <td>@e.Action</td>
-                    <td>@e.TargetType @(e.TargetId is int id ? $"#{id}" : "")</td>
+                    <td>@ActionLabel(e.Action)</td>
+                    <td>@TargetLabel(e.TargetType) @(e.TargetId is int id ? $"#{id}" : "")</td>
                     <td>@(e.Success ? "Başarılı" : "Reddedildi")</td>
                     <td>@e.Details</td>
                 </tr>
@@ -67,6 +67,34 @@ else
     private string? _error;
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    // Kayıtta olay adları İngilizce sabit olarak durur (VaultEventActions); ekranda Türkçe gösterilir.
+    private static string ActionLabel(string action) => action switch
+    {
+        VaultEventActions.Login => "Giriş",
+        VaultEventActions.Register => "Kayıt",
+        VaultEventActions.RoleChange => "Rol değişikliği",
+        VaultEventActions.FileUpload => "Dosya yükleme",
+        VaultEventActions.FileReplace => "Yeni sürüm",
+        VaultEventActions.FileDownload => "Dosya indirme",
+        VaultEventActions.FileDelete => "Dosya silme",
+        VaultEventActions.FileList => "Dosya listeleme",
+        VaultEventActions.FolderCreate => "Klasör oluşturma",
+        VaultEventActions.FolderRename => "Klasör adlandırma",
+        VaultEventActions.FolderDelete => "Klasör silme",
+        VaultEventActions.PermissionGrant => "İzin verme",
+        VaultEventActions.PermissionRevoke => "İzin kaldırma",
+        VaultEventActions.SecurityAlert => "Güvenlik uyarısı",
+        _ => action
+    };
+
+    private static string TargetLabel(string? type) => type switch
+    {
+        "File" => "Dosya",
+        "Folder" => "Klasör",
+        "User" => "Kullanıcı",
+        _ => type ?? ""
+    };
 
     private async Task ToggleAlertsAsync(ChangeEventArgs args)
     {

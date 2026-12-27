@@ -70,6 +70,7 @@ public class VaultFileServiceProxyTests
         await _proxy.DeleteAsync(AdminId, FileId);
 
         Assert.Equal(new[] { "Delete:10" }, _inner.Calls);
+        Assert.Equal("rapor.pdf", _events.Received[^1].Details); // Denetim kaydında silinen dosyanın adı görünür.
     }
 
     [Fact]
@@ -180,10 +181,10 @@ public class VaultFileServiceProxyTests
             return Task.FromResult(new DownloadedFile(f.FileName, "application/octet-stream", []));
         }
 
-        public Task DeleteAsync(int userId, int fileId)
+        public Task<VaultFile> DeleteAsync(int userId, int fileId)
         {
             Calls.Add($"Delete:{fileId}");
-            return Task.CompletedTask;
+            return Task.FromResult(Files.Single(x => x.Id == fileId));
         }
 
         public Task<IReadOnlyList<VaultFile>> ListAsync(int userId, int folderId) =>

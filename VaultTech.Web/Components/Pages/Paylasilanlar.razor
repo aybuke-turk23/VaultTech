@@ -59,7 +59,7 @@ else
                                 @* Görünmeyen dosya seçici; etikete tıklayınca açılır. *@
                                 <label class="btn btn-sm btn-outline-secondary mb-0 ms-1">
                                     Yeni sürüm
-                                    <InputFile class="d-none" OnChange="e => ReplaceFileAsync(item, e)" disabled="@_busy" />
+                                    <InputFile @key="_inputKey" class="d-none" OnChange="e => ReplaceFileAsync(item, e)" disabled="@_busy" />
                                 </label>
                             }
                             if (item.Actions.HasFlag(FileAction.Share))
@@ -89,6 +89,7 @@ else
 @code {
     private IReadOnlyList<SharedItem>? _items;
     private int? _confirmDeleteId;
+    private int _inputKey; // Değişince dosya seçici yeniden çizilir.
     private bool _busy, _isError;
     private string? _message;
 
@@ -134,6 +135,7 @@ else
         finally
         {
             _busy = false;
+            _inputKey++;
         }
     }
 

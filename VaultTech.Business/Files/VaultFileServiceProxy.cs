@@ -54,13 +54,14 @@ public class VaultFileServiceProxy : IVaultFileService
         return result;
     }
 
-    public async Task DeleteAsync(int userId, int fileId)
+    public async Task<VaultFile> DeleteAsync(int userId, int fileId)
     {
         if (!await _permissions.CanAccessFileAsync(userId, fileId, FileAction.Delete))
             await DenyAsync(VaultEventActions.FileDelete, userId, "File", fileId, "Yetkisiz silme denemesi");
 
-        await _inner.DeleteAsync(userId, fileId);
-        await PublishAsync(VaultEventActions.FileDelete, userId, "File", fileId, true, null);
+        var file = await _inner.DeleteAsync(userId, fileId);
+        await PublishAsync(VaultEventActions.FileDelete, userId, "File", fileId, true, file.FileName);
+        return file;
     }
 
     public async Task<IReadOnlyList<VaultFile>> ListAsync(int userId, int folderId)
