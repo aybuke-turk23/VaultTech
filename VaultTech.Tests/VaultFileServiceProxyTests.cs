@@ -97,6 +97,33 @@ public class VaultFileServiceProxyTests
     }
 
     [Fact]
+    public async Task YeniSurum_DosyadaYazmaIzniIster()
+    {
+        await _permissions.GrantFileAccessAsync(OwnerId, FileId, OtherId, FileAction.Read);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            _proxy.ReplaceAsync(OtherId, FileId, "application/pdf", [1, 2]));
+        Assert.Equal(VaultEventActions.FileReplace, _events.Received[^1].Action);
+        Assert.False(_events.Received[^1].Success);
+        Assert.Empty(_inner.Calls);
+
+        await _permissions.GrantFileAccessAsync(OwnerId, FileId, OtherId, FileAction.Write);
+        await _proxy.ReplaceAsync(OtherId, FileId, "application/pdf", [1, 2]);
+
+        Assert.Equal(new[] { "Replace:10" }, _inner.Calls);
+        Assert.True(_events.Received[^1].Success);
+    }
+
+    [Fact]
+    public async Task YeniSurum_KlasordekiYazmaIzniDosyayaGecer()
+    {
+        await _permissions.GrantFolderAccessAsync(OwnerId, FolderId, OtherId, FileAction.Write);
+
+        await _proxy.ReplaceAsync(OtherId, SecretFileId, "text/plain", [1]);
+
+        Assert.Equal(new[] { "Replace:11" }, _inner.Calls);
+    }
+
+    [Fact]
     public async Task Liste_OkumaIzniOlmayanDosyalariAyiklar()
     {
         await _permissions.GrantFileAccessAsync(OwnerId, FileId, OtherId, FileAction.Read);
@@ -136,6 +163,14 @@ public class VaultFileServiceProxyTests
             var file = new VaultFile { Id = 50, FileName = fileName, FolderId = folderId, OwnerId = userId, SizeBytes = content.Length };
             Files.Add(file);
             return Task.FromResult(file);
+        }
+
+        public Task<VaultFile> ReplaceAsync(int userId, int fileId, string contentType, byte[] content)
+        {
+            Calls.Add($"Replace:{fileId}");
+            var f = Files.Single(x => x.Id == fileId);
+            f.SizeBytes = content.Length;
+            return Task.FromResult(f);
         }
 
         public Task<DownloadedFile> DownloadAsync(int userId, int fileId)

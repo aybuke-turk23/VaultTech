@@ -43,12 +43,28 @@ else
                         @if (item.Type == ShareTargetType.Folder)
                         {
                             <a class="btn btn-sm btn-outline-primary" href="@($"dosyalar?klasor={item.Id}&ad={Uri.EscapeDataString(item.Name)}")">Aç</a>
+                            if (item.Actions.HasFlag(FileAction.Share))
+                            {
+                                <a class="btn btn-sm btn-outline-secondary ms-1" href="@($"izinler/klasor/{item.Id}")">İzinler</a>
+                            }
                         }
                         else
                         {
                             if (item.Actions.HasFlag(FileAction.Read))
                             {
                                 <a class="btn btn-sm btn-outline-primary" href="@($"indir/{item.Id}")" download target="_blank">İndir</a>
+                            }
+                            if (item.Actions.HasFlag(FileAction.Write))
+                            {
+                                @* Görünmeyen dosya seçici; etikete tıklayınca açılır. *@
+                                <label class="btn btn-sm btn-outline-secondary mb-0 ms-1">
+                                    Yeni sürüm
+                                    <InputFile class="d-none" OnChange="e => ReplaceFileAsync(item, e)" disabled="@_busy" />
+                                </label>
+                            }
+                            if (item.Actions.HasFlag(FileAction.Share))
+                            {
+                                <a class="btn btn-sm btn-outline-secondary ms-1" href="@($"izinler/dosya/{item.Id}")">İzinler</a>
                             }
                             if (item.Actions.HasFlag(FileAction.Delete))
                             {
@@ -80,6 +96,45 @@ else
     {
         var userId = await Session.GetCurrentUserIdAsync();
         _items = userId is null ? Array.Empty<SharedItem>() : await Sharing.GetSharedWithMeAsync(userId.Value);
+    }
+
+    private async Task ReplaceFileAsync(SharedItem item, InputFileChangeEventArgs e)
+    {
+        var userId = await Session.GetCurrentUserIdAsync();
+        if (userId is null)
+            return;
+
+        var file = e.File;
+        if (file.Size > VaultFileLimits.MaxFileSizeBytes)
+        {
+            Show($"{file.Name} çok büyük. En fazla 20 MB yüklenebilir.", true);
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await using var stream = file.OpenReadStream(maxAllowedSize: VaultFileLimits.MaxFileSizeBytes);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+
+            var contentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType;
+            // Proxy yazma iznini kontrol eder; izin yoksa reddeder ve denemeyi kayda geçirir.
+            await Files.ReplaceAsync(userId.Value, item.Id, contentType, memory.ToArray());
+            Show($"{item.Name} için yeni sürüm şifrelenip kaydedildi.", false);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Show("Bu işlem için yetkin yok. Deneme denetim kaydına geçti.", true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Show(ex.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private async Task DeleteFileAsync(SharedItem item)

@@ -118,6 +118,36 @@ public class VaultFileServiceTests
     }
 
     [Fact]
+    public async Task YeniSurum_IcerigiDegistirirEskiKopyayiSiler()
+    {
+        var file = await UploadAsync("not.bin", "application/octet-stream", new byte[] { 1, 2, 3 }, id: 1);
+        var oldStored = file.StoredPath;
+        var oldKey = file.KeyRecord.EncryptedKey;
+        var newContent = RandomNumberGenerator.GetBytes(4000);
+
+        var updated = await _service.ReplaceAsync(UserId, 1, "image/png", newContent);
+
+        Assert.Equal("not.bin", updated.FileName);
+        Assert.Equal(FolderId, updated.FolderId);
+        Assert.Equal(newContent.Length, updated.SizeBytes);
+        Assert.Equal("image/png", updated.ContentType);
+        Assert.NotEqual(oldKey, updated.KeyRecord.EncryptedKey);
+        var stored = Assert.Single(_storage.Files);
+        Assert.NotEqual(oldStored, stored.Key);
+        Assert.Equal(newContent, (await _service.DownloadAsync(UserId, 1)).Content);
+    }
+
+    [Fact]
+    public async Task YeniSurum_BosVeyaOlmayanDosyayiReddeder()
+    {
+        await UploadAsync("a.bin", "", new byte[] { 1 }, id: 1);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ReplaceAsync(UserId, 1, "", []));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ReplaceAsync(UserId, 999, "", new byte[] { 1 }));
+        Assert.Single(_storage.Files);
+    }
+
+    [Fact]
     public async Task Listeleme_YalnizcaKlasordekileriSiraliVerir()
     {
         await UploadAsync("b.txt", "text/plain", new byte[] { 1 }, id: 1);

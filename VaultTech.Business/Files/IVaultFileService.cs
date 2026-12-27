@@ -22,6 +22,13 @@ public interface IVaultFileService
     /// </summary>
     Task<DownloadedFile> DownloadAsync(int userId, int fileId);
 
+    /// <summary>
+    /// Dosyanın içeriğini yenisiyle değiştirir (yeni sürüm). Adı, klasörü ve sahibi aynı kalır, izinler korunur.
+    /// Yeni içerik yeni bir anahtarla şifrelenir; eski şifreli kopya diskten silinir.
+    /// Dosya yoksa, içerik boşsa ya da VaultFileLimits.MaxFileSizeBytes'tan büyükse InvalidOperationException fırlatır.
+    /// </summary>
+    Task<VaultFile> ReplaceAsync(int userId, int fileId, string contentType, byte[] content);
+
     /// <summary>Dosyayı, anahtar kaydını ve diskteki şifreli kopyasını siler. Dosya yoksa InvalidOperationException fırlatır.</summary>
     Task DeleteAsync(int userId, int fileId);
 

@@ -34,6 +34,16 @@ public class VaultFileServiceProxy : IVaultFileService
         return file;
     }
 
+    public async Task<VaultFile> ReplaceAsync(int userId, int fileId, string contentType, byte[] content)
+    {
+        if (!await _permissions.CanAccessFileAsync(userId, fileId, FileAction.Write))
+            await DenyAsync(VaultEventActions.FileReplace, userId, "File", fileId, "Yetkisiz güncelleme denemesi");
+
+        var file = await _inner.ReplaceAsync(userId, fileId, contentType, content);
+        await PublishAsync(VaultEventActions.FileReplace, userId, "File", file.Id, true, $"{file.FileName} ({file.SizeBytes} bayt)");
+        return file;
+    }
+
     public async Task<DownloadedFile> DownloadAsync(int userId, int fileId)
     {
         if (!await _permissions.CanAccessFileAsync(userId, fileId, FileAction.Read))

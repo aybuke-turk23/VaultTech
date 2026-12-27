@@ -35,11 +35,7 @@ public class VaultFileService : IVaultFileService
 
     public async Task<VaultFile> UploadAsync(int userId, int folderId, string fileName, string contentType, byte[] content)
     {
-        ArgumentNullException.ThrowIfNull(content);
-        if (content.Length == 0)
-            throw new InvalidOperationException("Dosya boş.");
-        if (content.Length > VaultFileLimits.MaxFileSizeBytes)
-            throw new InvalidOperationException("Dosya 20 MB'tan büyük olamaz.");
+        ValidateContent(content);
 
         // "C:\klasör\rapor.pdf" gibi gelen adlardan yalnızca dosya adını al.
         var name = Path.GetFileName((fileName ?? string.Empty).Replace('\\', '/')).Trim();
@@ -49,23 +45,8 @@ public class VaultFileService : IVaultFileService
         _ = await _unitOfWork.Folders.GetByIdAsync(folderId)
             ?? throw new InvalidOperationException("Klasör bulunamadı.");
 
-        var type = string.IsNullOrWhiteSpace(contentType) ? DefaultContentType : contentType.Trim();
-        var key = RandomNumberGenerator.GetBytes(_strategy.KeySizeBytes);
-        var iv = RandomNumberGenerator.GetBytes(_strategy.IvSizeBytes);
-
-        string storedName;
-        string protectedKey;
-        try
-        {
-            var context = new FileProcessingContext { Key = key, Iv = iv, ContentType = type };
-            var processed = _processorFactory.Create().ProcessUpload(content, context);
-            protectedKey = _keyProtector.Protect(key);
-            storedName = await _storage.SaveAsync(processed);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(key);
-        }
+        var type = NormalizeType(contentType);
+        var (storedName, protectedKey, iv) = await EncryptAndStoreAsync(content, type);
 
         var file = new VaultFile
         {
@@ -98,6 +79,76 @@ public class VaultFileService : IVaultFileService
         }
 
         return file;
+    }
+
+    public async Task<VaultFile> ReplaceAsync(int userId, int fileId, string contentType, byte[] content)
+    {
+        ValidateContent(content);
+
+        var file = await GetFileAsync(fileId);
+        var keyRecord = file.KeyRecord ?? await _unitOfWork.KeyRecords.GetByIdAsync(file.KeyRecordId)
+                        ?? throw new CryptographicException("Dosyanın anahtar kaydı bulunamadı.");
+
+        var type = NormalizeType(contentType);
+        var oldStoredName = file.StoredPath;
+        var (storedName, protectedKey, iv) = await EncryptAndStoreAsync(content, type);
+
+        // Yeni sürüm yeni anahtarla şifrelenir; eski anahtar kaydın üzerine yazılır.
+        file.StoredPath = storedName;
+        file.ContentType = type;
+        file.SizeBytes = content.Length;
+        file.UploadedAt = DateTime.UtcNow;
+        keyRecord.Algorithm = _strategy.AlgorithmName;
+        keyRecord.EncryptedKey = protectedKey;
+        keyRecord.IV = Convert.ToBase64String(iv);
+        keyRecord.CreatedAt = DateTime.UtcNow;
+
+        try
+        {
+            _unitOfWork.KeyRecords.Update(keyRecord);
+            _unitOfWork.VaultFiles.Update(file);
+            await _unitOfWork.SaveChangesAsync();
+        }
+        catch
+        {
+            // Kayıt güncellenemediyse eski sürüm geçerli kalır; yeni şifreli kopya diskte sahipsiz kalmasın.
+            await _storage.DeleteAsync(storedName);
+            throw;
+        }
+
+        await _storage.DeleteAsync(oldStoredName);
+        return file;
+    }
+
+    private static void ValidateContent(byte[] content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        if (content.Length == 0)
+            throw new InvalidOperationException("Dosya boş.");
+        if (content.Length > VaultFileLimits.MaxFileSizeBytes)
+            throw new InvalidOperationException("Dosya 20 MB'tan büyük olamaz.");
+    }
+
+    private static string NormalizeType(string contentType) =>
+        string.IsNullOrWhiteSpace(contentType) ? DefaultContentType : contentType.Trim();
+
+    /// <summary>İçeriği yeni bir anahtarla sıkıştırıp şifreler ve diske yazar. Anahtar bellekte bırakılmaz.</summary>
+    private async Task<(string StoredName, string ProtectedKey, byte[] Iv)> EncryptAndStoreAsync(byte[] content, string type)
+    {
+        var key = RandomNumberGenerator.GetBytes(_strategy.KeySizeBytes);
+        var iv = RandomNumberGenerator.GetBytes(_strategy.IvSizeBytes);
+        try
+        {
+            var context = new FileProcessingContext { Key = key, Iv = iv, ContentType = type };
+            var processed = _processorFactory.Create().ProcessUpload(content, context);
+            var protectedKey = _keyProtector.Protect(key);
+            var storedName = await _storage.SaveAsync(processed);
+            return (storedName, protectedKey, iv);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
     }
 
     public async Task<DownloadedFile> DownloadAsync(int userId, int fileId)

@@ -75,6 +75,23 @@ public class FolderTreeTests
     }
 
     [Fact]
+    public async Task AltAgac_VerilenKlasordenBaslar()
+    {
+        var sub = await _service.GetSubtreeAsync(101);
+
+        Assert.Equal("Raporlar", sub.Name);
+        Assert.Equal(100, sub.ParentId);
+        Assert.Equal(1050L, sub.SizeBytes);
+        Assert.Equal("Eski", Assert.Single(sub.Children.OfType<FolderNode>()).Name);
+    }
+
+    [Fact]
+    public async Task AltAgac_OlmayanKlasor_HataVerir()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetSubtreeAsync(999));
+    }
+
+    [Fact]
     public void BosKlasor_SifirDondurur()
     {
         var empty = new FolderNode(new Folder { Id = 5, Name = "Boş" });
